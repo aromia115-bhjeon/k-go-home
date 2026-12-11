@@ -1,6 +1,5 @@
 (() => {
   const DEFAULT_SERVER_URL = 'http://127.0.0.1:5059/';
-  const GITHUB_REPO = 'aromia115-bhjeon/k-go-home';
   const STORAGE_KEYS = {
     THEME: 'kgo_theme',
     SERVER_URL: 'kgo_server_url',
@@ -378,9 +377,9 @@
   });
 
   // 페이지 로드 시 Supabase kgo_settings에서 최신 전역 서버 URL 동기화
-  async function syncRemoteServerUrl() {
+  async function syncRemoteServerUrl(manual = false) {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('server')) return; // 명시적 ?server= 파라미터 우선
+    if (!manual && params.get('server')) return; // 명시적 ?server= 파라미터 우선
 
     const cloudStatusEl = document.getElementById('admin-cloud-status');
     const sb = getSupabaseConfig();
@@ -394,27 +393,42 @@
           },
           cache: 'no-store',
         });
-        if (res.ok) {
-          const rows = await res.json();
-          const row = Array.isArray(rows) ? rows[0] : null;
-          if (row && row.server_url && /^https?:\/\//i.test(row.server_url)) {
-            const normalized = normalizeServerUrl(row.server_url);
-            localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
-            syncLauncherUI();
-            refreshLauncherServerStatus();
-            const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
-            if (cloudStatusEl) {
-              cloudStatusEl.textContent = `Supabase 전역 동기화 완료${updatedStr ? ` (${updatedStr})` : ''}`;
-            }
-            return;
-          }
-          if (cloudStatusEl) {
-            cloudStatusEl.textContent = 'Supabase 연결됨 · 등록된 외부 터널 URL 없음';
-          }
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(`HTTP ${res.status}: ${errBody?.message || res.statusText}`);
         }
-      } catch {
+        const rows = await res.json();
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (row && row.server_url && /^https?:\/\//i.test(row.server_url)) {
+          const normalized = normalizeServerUrl(row.server_url);
+          localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+          syncLauncherUI();
+          refreshLauncherServerStatus();
+          const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
+          if (cloudStatusEl) {
+            cloudStatusEl.style.color = 'var(--success)';
+            cloudStatusEl.style.fontWeight = '600';
+            cloudStatusEl.textContent = `Supabase 전역 동기화 완료 (모든 PC/모바일 즉시 반영)${updatedStr ? ` · ${updatedStr}` : ''}`;
+          }
+          if (manual) {
+            showToast(`최신 서버 주소를 불러왔습니다: ${normalized}`);
+          }
+          return;
+        }
         if (cloudStatusEl) {
-          cloudStatusEl.textContent = 'Supabase 조회 대기 중 (로컬 캐시 사용)';
+          cloudStatusEl.style.color = 'var(--text-muted)';
+          cloudStatusEl.textContent = 'Supabase 연결됨 · 등록된 외부 터널 URL 없음';
+        }
+        if (manual) {
+          showToast('등록된 외부 터널 URL이 없습니다.');
+        }
+      } catch (err) {
+        if (cloudStatusEl) {
+          cloudStatusEl.style.color = 'var(--danger)';
+          cloudStatusEl.textContent = `Supabase 조회 오류: ${err.message}`;
+        }
+        if (manual) {
+          showToast(`서버 주소 조회 실패: ${err.message}`);
         }
       }
     }
@@ -423,6 +437,10 @@
       showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
     }
   }
+
+  document.getElementById('launcher-refresh-url-btn')?.addEventListener('click', () => {
+    syncRemoteServerUrl(true);
+  });
 
   // 내장 연습 대국실 모달
   const practiceModal = document.getElementById('practice-modal');
@@ -612,12 +630,18 @@
     const cloudStatusEl = document.getElementById('admin-cloud-status');
     const sb = getSupabaseConfig();
     if (!sb.url || !sb.anonKey) {
-      if (cloudStatusEl) cloudStatusEl.textContent = 'Supabase 설정이 없습니다. (로컬 저장만 완료)';
+      if (cloudStatusEl) {
+        cloudStatusEl.style.color = 'var(--danger)';
+        cloudStatusEl.textContent = 'Supabase 설정(KGO_CONFIG)이 없습니다.';
+      }
       return false;
     }
 
     try {
-      if (cloudStatusEl) cloudStatusEl.textContent = 'Supabase 전역 DB 반영 중...';
+      if (cloudStatusEl) {
+        cloudStatusEl.style.color = 'var(--text-muted)';
+        cloudStatusEl.textContent = 'Supabase 전역 DB 반영 중...';
+      }
       const res = await fetch(`${sb.url}rest/v1/rpc/update_kgo_server_url`, {
         method: 'POST',
         headers: {
@@ -632,19 +656,24 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.message || `HTTP ${res.status}`);
+        const msg = data?.message || data?.hint || res.statusText || 'Unknown error';
+        throw new Error(`HTTP ${res.status} - ${msg}`);
       }
       const updatedStr = data?.updated_at ? new Date(data.updated_at).toLocaleString('ko-KR') : new Date().toLocaleString('ko-KR');
       if (cloudStatusEl) {
-        cloudStatusEl.textContent = `Supabase 전역 반영 완료 (${updatedStr})`;
+        cloudStatusEl.style.color = 'var(--success)';
+        cloudStatusEl.style.fontWeight = '600';
+        cloudStatusEl.textContent = `Supabase 전역 동기화 완료 (모든 PC/모바일 즉시 반영) · ${updatedStr}`;
       }
       showToast('전역 서버 URL이 업데이트되었습니다. 모든 모바일/PC 기기에 즉시 반영됩니다.');
       return true;
     } catch (err) {
       if (cloudStatusEl) {
-        cloudStatusEl.textContent = `Supabase 반영 실패: ${err.message}`;
+        cloudStatusEl.style.color = 'var(--danger)';
+        cloudStatusEl.style.fontWeight = '600';
+        cloudStatusEl.textContent = `Supabase 저장 실패: ${err.message}`;
       }
-      showToast(`클라우드 전역 반영 실패 (${err.message}) · 로컬에는 저장되었습니다.`);
+      showToast(`Supabase 저장 실패 (${err.message})`);
       return false;
     }
   }
