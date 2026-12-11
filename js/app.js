@@ -123,6 +123,15 @@
     });
   });
 
+  // 좌측 상단 브랜드 로고 클릭 시 최상단(0, 0)으로 부드럽게 스크롤 및 해시 정리
+  document.getElementById('brand-home-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  });
+
   // =========================================================================
   // 3. 히어로 인터랙티브 미리보기 바둑판
   // =========================================================================
