@@ -479,6 +479,21 @@
             <div class="ping-meta" id="admin-ping-meta">
               응답 상태: 대기 중 · 지연 시간: -- ms
             </div>
+            <div class="cloud-sync-bar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; padding-top:0.35rem; border-top:1px dashed var(--border);">
+              <span class="ping-meta" id="admin-cloud-status">원격 동기화: config.json 조회 중...</span>
+              <button type="button" id="admin-copy-share-btn" class="btn btn-outline btn-xs">모바일 공유 링크 복사</button>
+            </div>
+            <details class="cloud-settings-details" style="font-size:0.82rem; color:var(--text-muted);">
+              <summary style="cursor:pointer; font-weight:600; color:var(--text);">클라우드 전역 자동 반영 설정 (GitHub Token / Supabase)</summary>
+              <div style="display:flex; flex-direction:column; gap:0.45rem; margin-top:0.5rem;">
+                <input type="password" id="admin-gh-token-input" class="form-input form-input-sm" placeholder="GitHub PAT (contents:write 권한, PC 브라우저 전용)" />
+                <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  <input type="url" id="admin-sb-url-input" class="form-input form-input-sm" style="flex:1;" placeholder="(선택) Supabase URL" />
+                  <input type="password" id="admin-sb-key-input" class="form-input form-input-sm" style="flex:1;" placeholder="(선택) Supabase Anon Key" />
+                </div>
+                <button type="button" id="admin-save-cloud-creds-btn" class="btn btn-outline btn-xs" style="align-self:flex-start;">클라우드 인증키 저장 (이 PC에만 보관)</button>
+              </div>
+            </details>
           </section>
 
           <section class="admin-panel card-sub">

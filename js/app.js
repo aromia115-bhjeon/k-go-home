@@ -1,10 +1,22 @@
 (() => {
   const DEFAULT_SERVER_URL = 'http://127.0.0.1:5059/';
+  const GITHUB_REPO = 'aromia115-bhjeon/k-go-home';
   const STORAGE_KEYS = {
     THEME: 'kgo_theme',
     SERVER_URL: 'kgo_server_url',
     ADMIN_PW: 'kgo_admin_pw',
+    GH_TOKEN: 'kgo_gh_token',
+    SB_URL: 'kgo_sb_url',
+    SB_KEY: 'kgo_sb_key',
   };
+
+  function isLocalHostEnv() {
+    return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:';
+  }
+
+  function isLoopbackUrl(url) {
+    return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(url || '');
+  }
 
   // =========================================================================
   // 1. 유틸리티 & 토스트
@@ -18,17 +30,21 @@
     container.appendChild(toast);
     setTimeout(() => {
       toast.remove();
-    }, 3200);
+    }, 3500);
   }
 
   function normalizeServerUrl(raw) {
     const trimmed = (raw || '').trim();
-    if (!trimmed) return DEFAULT_SERVER_URL;
+    if (!trimmed) return '';
     return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
   }
 
   function getServerUrl() {
-    return normalizeServerUrl(localStorage.getItem(STORAGE_KEYS.SERVER_URL) || DEFAULT_SERVER_URL);
+    const saved = localStorage.getItem(STORAGE_KEYS.SERVER_URL);
+    if (saved && /^https?:\/\//i.test(saved.trim())) {
+      return normalizeServerUrl(saved);
+    }
+    return isLocalHostEnv() ? DEFAULT_SERVER_URL : '';
   }
 
   function getAdminPassword() {
@@ -256,6 +272,7 @@
 
   function buildTargetPlayUrl() {
     const base = getServerUrl();
+    if (!base) return '관리자 모드에서 서버 URL을 등록해 주세요';
     const params = new URLSearchParams({
       mode: launcherState.mode,
       size: launcherState.size,
@@ -269,8 +286,12 @@
 
   function syncLauncherUI() {
     const serverUrl = getServerUrl();
-    if (launcherServerUrlEl) launcherServerUrlEl.textContent = serverUrl;
-    if (launcherTargetUrlEl) launcherTargetUrlEl.textContent = buildTargetPlayUrl();
+    if (launcherServerUrlEl) {
+      launcherServerUrlEl.textContent = serverUrl || '관리자 모드에서 서버 URL을 등록해 주세요';
+    }
+    if (launcherTargetUrlEl) {
+      launcherTargetUrlEl.textContent = buildTargetPlayUrl();
+    }
     if (levelGroup) {
       levelGroup.style.display = launcherState.mode === 'ai' ? 'flex' : 'none';
     }
@@ -312,8 +333,14 @@
   }
 
   async function refreshLauncherServerStatus() {
-    const { ok, latency, data } = await checkServerPing(getServerUrl());
+    const url = getServerUrl();
     if (!launcherServerBadge) return;
+    if (!url) {
+      launcherServerBadge.className = 'status-pill standby';
+      launcherServerBadge.textContent = 'URL 미등록';
+      return;
+    }
+    const { ok, latency, data } = await checkServerPing(url);
     if (ok) {
       const active = data?.active_users ?? 0;
       const maxU = data?.max_users ?? 10;
@@ -326,10 +353,81 @@
   }
 
   document.getElementById('launch-match-btn')?.addEventListener('click', () => {
+    const base = getServerUrl();
+    if (!base) {
+      showToast('아직 K-Go 서버 URL이 등록되지 않았습니다. 관리자 모드에서 터널 주소를 등록해 주세요.');
+      return;
+    }
+    if (isLoopbackUrl(base) && !isLocalHostEnv()) {
+      showToast('현재 로컬 주소(127.0.0.1)로 설정되어 있어 외부/모바일 기기에서는 연결할 수 없습니다.');
+    }
     const url = buildTargetPlayUrl();
     window.open(url, '_blank', 'noopener');
     showToast('K-Go 대국실 연결 창을 열었습니다.');
   });
+
+  // 페이지 로드 시 원격 설정(Supabase / config.json)에서 최신 서버 URL 동기화
+  async function syncRemoteServerUrl() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('server')) return; // 명시적 ?server= 파라미터 우선
+
+    const cloudStatusEl = document.getElementById('admin-cloud-status');
+    const sbUrl = localStorage.getItem(STORAGE_KEYS.SB_URL);
+    const sbKey = localStorage.getItem(STORAGE_KEYS.SB_KEY);
+
+    // 1. Supabase 설정이 있는 경우
+    if (sbUrl && sbKey) {
+      try {
+        const res = await fetch(`${normalizeServerUrl(sbUrl)}rest/v1/app_config?key=eq.kgo_server_url&select=value`, {
+          headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0]?.value && /^https?:\/\//i.test(rows[0].value)) {
+            const normalized = normalizeServerUrl(rows[0].value);
+            localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+            syncLauncherUI();
+            refreshLauncherServerStatus();
+            if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: Supabase 연동 완료 (${normalized})`;
+            return;
+          }
+        }
+      } catch {
+        // Fallback to config.json
+      }
+    }
+
+    // 2. config.json (로컬 경로 및 GitHub Raw 캐시 우회 경로) 조회
+    const candidates = [`config.json?t=${Date.now()}`];
+    if (location.hostname.endsWith('github.io')) {
+      candidates.unshift(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/config.json?t=${Date.now()}`);
+    }
+
+    for (const endpoint of candidates) {
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const cfg = await res.json();
+        if (cfg && cfg.kgo_server_url && /^https?:\/\//i.test(cfg.kgo_server_url)) {
+          const normalized = normalizeServerUrl(cfg.kgo_server_url);
+          localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+          syncLauncherUI();
+          refreshLauncherServerStatus();
+          if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: config.json 반영 완료 (${normalized})`;
+          return;
+        }
+      } catch {
+        // Try next candidate
+      }
+    }
+
+    if (cloudStatusEl) {
+      cloudStatusEl.textContent = '원격 동기화: 등록된 공용 터널 URL 없음 (로컬 저장값 사용)';
+    }
+    if (!isLocalHostEnv() && (!getServerUrl() || isLoopbackUrl(getServerUrl()))) {
+      showToast('외부/모바일 접속 안내: PC 관리자 모드에서 cloudflared 주소를 전역 반영해 주세요.');
+    }
+  }
 
   // 내장 연습 대국실 모달
   const practiceModal = document.getElementById('practice-modal');
@@ -365,6 +463,7 @@
 
   syncLauncherUI();
   refreshLauncherServerStatus();
+  syncRemoteServerUrl();
 
   // =========================================================================
   // 6. 관리자 모드 인증 & 실시간 대국 모니터링 콘솔
@@ -464,6 +563,12 @@
   function openAdminConsole() {
     adminConsoleModal.removeAttribute('hidden');
     document.getElementById('admin-server-url-input').value = getServerUrl();
+    const ghInput = document.getElementById('admin-gh-token-input');
+    const sbUrlInput = document.getElementById('admin-sb-url-input');
+    const sbKeyInput = document.getElementById('admin-sb-key-input');
+    if (ghInput) ghInput.value = localStorage.getItem(STORAGE_KEYS.GH_TOKEN) || '';
+    if (sbUrlInput) sbUrlInput.value = localStorage.getItem(STORAGE_KEYS.SB_URL) || '';
+    if (sbKeyInput) sbKeyInput.value = localStorage.getItem(STORAGE_KEYS.SB_KEY) || '';
     useDemoFallback = false;
     runAdminPing();
     fetchAndRenderRooms();
@@ -514,10 +619,126 @@
     showToast('관리자 콘솔이 잠금 처리되었습니다.');
   });
 
+  async function pushRemoteServerUrl(normalizedUrl) {
+    const cloudStatusEl = document.getElementById('admin-cloud-status');
+    const sbUrl = localStorage.getItem(STORAGE_KEYS.SB_URL);
+    const sbKey = localStorage.getItem(STORAGE_KEYS.SB_KEY);
+    const ghToken = localStorage.getItem(STORAGE_KEYS.GH_TOKEN);
+
+    if (sbUrl && sbKey) {
+      try {
+        if (cloudStatusEl) cloudStatusEl.textContent = '원격 동기화: Supabase 반영 중...';
+        const res = await fetch(`${normalizeServerUrl(sbUrl)}rest/v1/app_config`, {
+          method: 'POST',
+          headers: {
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates',
+          },
+          body: JSON.stringify({
+            key: 'kgo_server_url',
+            value: normalizedUrl,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: Supabase 전역 반영 완료 (${normalizedUrl})`;
+        showToast('Supabase에 전역 서버 URL이 반영되었습니다.');
+        return true;
+      } catch (err) {
+        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화 실패 (Supabase: ${err.message})`;
+      }
+    }
+
+    if (ghToken) {
+      try {
+        if (cloudStatusEl) cloudStatusEl.textContent = '원격 동기화: GitHub config.json 커밋 중...';
+        const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/contents/config.json`;
+        const getRes = await fetch(apiUrl, {
+          headers: { Authorization: `Bearer ${ghToken}`, Accept: 'application/vnd.github+json' },
+        });
+        let sha = undefined;
+        if (getRes.ok) {
+          const meta = await getRes.json();
+          sha = meta.sha;
+        }
+        const payloadObj = {
+          kgo_server_url: normalizedUrl,
+          updated_at: new Date().toISOString(),
+          note: 'K-Go 전역 서버 URL 설정 파일',
+        };
+        const contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj, null, 2) + '\n')));
+        const putRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${ghToken}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message: `chore: update kgo_server_url to ${normalizedUrl}`,
+            content: contentB64,
+            branch: 'main',
+            ...(sha ? { sha } : {}),
+          }),
+        });
+        if (!putRes.ok) throw new Error(`HTTP ${putRes.status}`);
+        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: GitHub config.json 전역 반영 완료`;
+        showToast('GitHub config.json에 전역 반영되었습니다. (모든 기기에 즉시 적용)');
+        return true;
+      } catch (err) {
+        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화 실패 (GitHub: ${err.message})`;
+        showToast('GitHub 원격 반영에 실패했습니다. 토큰 권한을 확인해 주세요.');
+        return false;
+      }
+    }
+
+    if (cloudStatusEl) {
+      cloudStatusEl.textContent = '로컬 저장 완료 (전역 자동 반영을 위해 하단 클라우드 인증키 설정 또는 공유 링크를 사용하세요)';
+    }
+    return false;
+  }
+
+  // 클라우드 인증키 저장 (이 PC 브라우저 전용)
+  document.getElementById('admin-save-cloud-creds-btn')?.addEventListener('click', () => {
+    const ghToken = document.getElementById('admin-gh-token-input')?.value.trim() || '';
+    const sbUrl = document.getElementById('admin-sb-url-input')?.value.trim() || '';
+    const sbKey = document.getElementById('admin-sb-key-input')?.value.trim() || '';
+    if (ghToken) localStorage.setItem(STORAGE_KEYS.GH_TOKEN, ghToken);
+    else localStorage.removeItem(STORAGE_KEYS.GH_TOKEN);
+    if (sbUrl) localStorage.setItem(STORAGE_KEYS.SB_URL, sbUrl);
+    else localStorage.removeItem(STORAGE_KEYS.SB_URL);
+    if (sbKey) localStorage.setItem(STORAGE_KEYS.SB_KEY, sbKey);
+    else localStorage.removeItem(STORAGE_KEYS.SB_KEY);
+    showToast('클라우드 인증키가 이 PC 브라우저에 저장되었습니다.');
+  });
+
+  // 모바일 공유 링크 복사 (?server=...)
+  document.getElementById('admin-copy-share-btn')?.addEventListener('click', async () => {
+    const serverUrl = normalizeServerUrl(document.getElementById('admin-server-url-input')?.value || getServerUrl());
+    if (!serverUrl) {
+      showToast('먼저 서버 URL을 입력해 주세요.');
+      return;
+    }
+    const baseHome = isLocalHostEnv() ? `https://aromia115-bhjeon.github.io/k-go-home/` : `${location.origin}${location.pathname}`;
+    const shareUrl = `${baseHome}?server=${encodeURIComponent(serverUrl)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('모바일 공유 링크가 복사되었습니다!');
+    } catch {
+      window.prompt('아래 모바일 공유 링크를 복사해 주세요:', shareUrl);
+    }
+  });
+
   // 서버 URL 저장 및 전역 반영
-  document.getElementById('admin-save-url-btn')?.addEventListener('click', () => {
+  document.getElementById('admin-save-url-btn')?.addEventListener('click', async () => {
     const raw = document.getElementById('admin-server-url-input').value;
     const normalized = normalizeServerUrl(raw);
+    if (!normalized || !/^https?:\/\//i.test(normalized)) {
+      showToast('올바른 http:// 또는 https:// 서버 주소를 입력해 주세요.');
+      return;
+    }
     localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
     document.getElementById('admin-server-url-input').value = normalized;
     useDemoFallback = false;
@@ -525,7 +746,10 @@
     refreshLauncherServerStatus();
     runAdminPing();
     fetchAndRenderRooms();
-    showToast('K-Go 서버 URL이 저장되어 대국 런처에 즉시 반영되었습니다.');
+    const synced = await pushRemoteServerUrl(normalized);
+    if (!synced) {
+      showToast('이 브라우저의 대국 런처에 반영되었습니다.');
+    }
   });
 
   async function runAdminPing() {
