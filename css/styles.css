@@ -1412,9 +1412,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     padding: 0.42rem 0.55rem;
     font-size: 0.76rem;
   }
-  .auth-btn-label {
-    display: none;
-  }
   .auth-profile-btn {
     padding: 0.38rem 0.55rem;
     font-size: 0.76rem;

@@ -399,7 +399,7 @@
       },
     });
     if (error) {
-      showToast(`Gmail 로그인 실패: ${error.message}`);
+      showToast(`로그인 실패: ${error.message}`);
     }
   });
 
