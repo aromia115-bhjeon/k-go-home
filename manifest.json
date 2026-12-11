@@ -1,0 +1,25 @@
+{
+  "name": "K-Go AI 바둑 안내 및 대국실",
+  "short_name": "K-Go",
+  "description": "전통의 수담(手談), 차세대 AI 바둑 플랫폼 K-Go 공식 안내 및 실시간 대국 접속",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#C89B54",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

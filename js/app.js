@@ -1,0 +1,826 @@
+(() => {
+  const DEFAULT_SERVER_URL = 'http://127.0.0.1:5059/';
+  const STORAGE_KEYS = {
+    THEME: 'kgo_theme',
+    SERVER_URL: 'kgo_server_url',
+    ADMIN_PW: 'kgo_admin_pw',
+  };
+
+  // =========================================================================
+  // 1. 유틸리티 & 토스트
+  // =========================================================================
+  function showToast(message) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 3200);
+  }
+
+  function normalizeServerUrl(raw) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return DEFAULT_SERVER_URL;
+    return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
+  }
+
+  function getServerUrl() {
+    return normalizeServerUrl(localStorage.getItem(STORAGE_KEYS.SERVER_URL) || DEFAULT_SERVER_URL);
+  }
+
+  function getAdminPassword() {
+    return localStorage.getItem(STORAGE_KEYS.ADMIN_PW) || 'admin1234';
+  }
+
+  function formatCoord(x, y, size) {
+    const cols = 'ABCDEFGHJKLMNOPQRST'; // 바둑 좌표는 I 제외
+    const col = cols[x] || 'A';
+    const row = size - y;
+    return `${col}${row}`;
+  }
+
+  // URL 쿼리 파라미터(?server=https://xxxx.trycloudflare.com) 자동 저장 및 동기화
+  (function syncServerFromQueryParam() {
+    const params = new URLSearchParams(window.location.search);
+    const serverParam = params.get('server');
+    if (serverParam && /^https?:\/\//i.test(serverParam.trim())) {
+      const normalized = normalizeServerUrl(serverParam);
+      localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+      window.addEventListener('DOMContentLoaded', () => {
+        showToast(`서버 주소가 자동 동기화되었습니다: ${normalized}`);
+      });
+    }
+  })();
+
+  // =========================================================================
+  // 2. 테마 & 사운드 & 모바일 내비게이션
+  // =========================================================================
+  const rootEl = document.documentElement;
+  const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
+  rootEl.setAttribute('data-theme', savedTheme);
+
+  document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    const next = rootEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    rootEl.setAttribute('data-theme', next);
+    localStorage.setItem(STORAGE_KEYS.THEME, next);
+  });
+
+  const soundBtn = document.getElementById('sound-toggle');
+  if (soundBtn && window.kgoAudio) {
+    soundBtn.setAttribute('aria-pressed', String(window.kgoAudio.isEnabled()));
+    soundBtn.addEventListener('click', () => {
+      const next = !window.kgoAudio.isEnabled();
+      window.kgoAudio.setEnabled(next);
+      soundBtn.setAttribute('aria-pressed', String(next));
+      showToast(next ? '착수음이 켜졌습니다.' : '착수음이 음소거되었습니다.');
+    });
+  }
+
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  const mobileNav = document.getElementById('mobile-nav');
+  mobileMenuBtn?.addEventListener('click', () => {
+    const isHidden = mobileNav.hasAttribute('hidden');
+    if (isHidden) {
+      mobileNav.removeAttribute('hidden');
+      mobileMenuBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      mobileNav.setAttribute('hidden', '');
+      mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  mobileNav?.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => {
+      mobileNav.setAttribute('hidden', '');
+      mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  // =========================================================================
+  // 3. 히어로 인터랙티브 미리보기 바둑판
+  // =========================================================================
+  const heroCanvas = document.getElementById('hero-goban');
+  const heroTurnStatus = document.getElementById('hero-turn-status');
+  let heroBoard = null;
+
+  function updateHeroTurnStatus(nextTurn, moveCount) {
+    if (!heroTurnStatus) return;
+    const isBlack = nextTurn === 1;
+    heroTurnStatus.innerHTML = `
+      <span class="stone-dot ${isBlack ? 'black' : 'white'}"></span>
+      <span>${isBlack ? '흑번' : '백번'} 차례 · ${moveCount > 0 ? `${moveCount}수 진행 중` : '판 위를 클릭해 착수해 보세요'}</span>
+    `;
+  }
+
+  if (heroCanvas && window.GobanBoard) {
+    heroBoard = new window.GobanBoard(heroCanvas, {
+      size: 9,
+      onMove: ({ nextTurn, moveCount }) => updateHeroTurnStatus(nextTurn, moveCount),
+      onPreview: ({ x, y, color }) => {
+        if (!heroTurnStatus) return;
+        const coord = formatCoord(x, y, heroBoard.size);
+        heroTurnStatus.innerHTML = `
+          <span class="stone-dot ${color === 1 ? 'black' : 'white'}"></span>
+          <span>예비 착수 (${coord}) · 한 번 더 터치하면 착수됩니다</span>
+        `;
+      },
+    });
+
+    // 초기 데모 포석 4수 배치
+    heroBoard.placeStone(2, 2, 1, true);
+    heroBoard.placeStone(6, 6, 2, true);
+    heroBoard.placeStone(6, 2, 1, true);
+    heroBoard.placeStone(2, 6, 2, true);
+    updateHeroTurnStatus(1, 4);
+
+    document.querySelectorAll('[data-hero-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-hero-size]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const newSize = Number(btn.dataset.heroSize);
+        heroBoard.reset(newSize);
+        updateHeroTurnStatus(1, 0);
+      });
+    });
+
+    document.getElementById('hero-undo-btn')?.addEventListener('click', () => {
+      heroBoard.undo();
+    });
+
+    document.getElementById('hero-reset-btn')?.addEventListener('click', () => {
+      heroBoard.reset(heroBoard.size);
+      updateHeroTurnStatus(1, 0);
+    });
+  }
+
+  // =========================================================================
+  // 4. 주요 기능 안내 탭 UI
+  // =========================================================================
+  const TAB_CONTENT = {
+    ai: {
+      badge: 'AI 대국 모드',
+      sub: 'DualHeadResNet + PUCT MCTS',
+      desc: '입문, 초급, 중급, 고급, 최강(프로급) 5단계 기력 설정을 통해 내 실력에 꼭 맞는 AI와 대국할 수 있습니다.',
+      rows: [
+        { left: '입문 ~ 초급 (9×9 권장)', right: '탐색 100회 · 빠른 응답', tag: '입문 추천' },
+        { left: '중급 ~ 고급 (19×19 정식)', right: '탐색 800회 · 균형 포석', tag: '인기 모드' },
+        { left: '최강 · 프로급', right: 'PUCT 배치 심층 수읽기', tag: '고수 도전' },
+      ],
+    },
+    online: {
+      badge: '실시간 온라인 대국',
+      sub: '최대 10명 동시 접속 지원',
+      desc: '링크 공유만으로 친구 또는 동호회 회원과 즉시 대국방을 개설하고, 다른 대국을 실시간으로 관전할 수 있습니다.',
+      rows: [
+        { left: '친선 대국방 개설', right: '19×19 / 9×9 자유 설정', tag: '즉시 입장' },
+        { left: '실시간 관전 모드', right: '대국 중 채팅·수순 동기화', tag: '최대 10명' },
+        { left: 'cloudflared 터널 연동', right: '방화벽 제약 없는 외부 접속', tag: '무중단' },
+      ],
+    },
+    analysis: {
+      badge: '실시간 형세분석 & 패스',
+      sub: 'Value Head + 반투명 영역 시각화',
+      desc: '국면별 승률 변화 그래프와 반투명 흑·백 집 예상 영역을 확인하고, 종국 시 패스(Pass) 및 계가를 진행합니다.',
+      rows: [
+        { left: '현재 형세 판단', right: '흑 승률 58.2% (흑 +3.5집)', tag: '실시간' },
+        { left: '반투명 집 시각화', right: '사활 및 확정집 색상 오버레이', tag: '직관적' },
+        { left: '자동 계가 & 패스', right: '덤 6.5집 기준 정밀 계산', tag: '종국 지원' },
+      ],
+    },
+    sgf: {
+      badge: '기보 저장 및 복기',
+      sub: '표준 SGF 포맷 100% 호환',
+      desc: '대국이 끝나면 SGF 파일로 기보를 다운로드하거나, 원하는 수순으로 즉시 이동해 AI 추천 수와 비교 복기할 수 있습니다.',
+      rows: [
+        { left: 'SGF 기보 내보내기', right: 'K-Go_20261211_19x19.sgf', tag: '표준 포맷' },
+        { left: '수순별 타임라인 복기', right: '1수 ~ 종국까지 자유 이동', tag: '복기 지원' },
+        { left: 'AI 참고도 비교', right: '승률 급변 구간 자동 표시', tag: '학습 최적화' },
+      ],
+    },
+  };
+
+  function renderFeatureTab(key) {
+    const data = TAB_CONTENT[key];
+    if (!data) return;
+    document.getElementById('preview-badge').textContent = data.badge;
+    document.getElementById('preview-sub').textContent = data.sub;
+    document.getElementById('preview-desc').textContent = data.desc;
+
+    const stage = document.getElementById('preview-stage');
+    stage.innerHTML = data.rows
+      .map(
+        (r) => `
+      <div class="mockup-row">
+        <div>
+          <strong>${r.left}</strong>
+          <div style="font-size:0.8rem;color:var(--text-muted);">${r.right}</div>
+        </div>
+        <span class="mockup-tag">${r.tag}</span>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+      renderFeatureTab(btn.dataset.tab);
+    });
+  });
+  renderFeatureTab('ai');
+
+  // =========================================================================
+  // 5. 대국 모드 런처 (Play Mode Gateway) & 내장 연습 대국실
+  // =========================================================================
+  const launcherState = {
+    mode: 'ai',
+    size: '19',
+    level: 'high',
+    color: 'black',
+  };
+
+  const levelGroup = document.getElementById('launcher-level-group');
+  const levelSelect = document.getElementById('launcher-level');
+  const launcherServerUrlEl = document.getElementById('launcher-server-url');
+  const launcherTargetUrlEl = document.getElementById('launcher-target-url');
+  const launcherServerBadge = document.getElementById('launcher-server-badge');
+
+  function buildTargetPlayUrl() {
+    const base = getServerUrl();
+    const params = new URLSearchParams({
+      mode: launcherState.mode,
+      size: launcherState.size,
+      color: launcherState.color,
+    });
+    if (launcherState.mode === 'ai') {
+      params.set('level', launcherState.level);
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  function syncLauncherUI() {
+    const serverUrl = getServerUrl();
+    if (launcherServerUrlEl) launcherServerUrlEl.textContent = serverUrl;
+    if (launcherTargetUrlEl) launcherTargetUrlEl.textContent = buildTargetPlayUrl();
+    if (levelGroup) {
+      levelGroup.style.display = launcherState.mode === 'ai' ? 'flex' : 'none';
+    }
+  }
+
+  document.querySelectorAll('[data-option-group]').forEach((group) => {
+    const key = group.dataset.optionGroup;
+    group.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        group.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        launcherState[key] = btn.dataset.value;
+        syncLauncherUI();
+      });
+    });
+  });
+
+  levelSelect?.addEventListener('change', () => {
+    launcherState.level = levelSelect.value;
+    syncLauncherUI();
+  });
+
+  async function checkServerPing(url) {
+    const start = performance.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const target = `${normalizeServerUrl(url)}api/status`;
+      const res = await fetch(target, { signal: controller.signal });
+      clearTimeout(timer);
+      const latency = Math.round(performance.now() - start);
+      if (!res.ok) return { ok: false, latency, data: null };
+      const data = await res.json();
+      return { ok: data?.status === 'ok', latency, data };
+    } catch {
+      clearTimeout(timer);
+      return { ok: false, latency: null, data: null };
+    }
+  }
+
+  async function refreshLauncherServerStatus() {
+    const { ok, latency, data } = await checkServerPing(getServerUrl());
+    if (!launcherServerBadge) return;
+    if (ok) {
+      const active = data?.active_users ?? 0;
+      const maxU = data?.max_users ?? 10;
+      launcherServerBadge.className = 'status-pill online';
+      launcherServerBadge.textContent = `Online (${latency}ms · ${active}/${maxU}명)`;
+    } else {
+      launcherServerBadge.className = 'status-pill standby';
+      launcherServerBadge.textContent = 'Standby (대기)';
+    }
+  }
+
+  document.getElementById('launch-match-btn')?.addEventListener('click', () => {
+    const url = buildTargetPlayUrl();
+    window.open(url, '_blank', 'noopener');
+    showToast('K-Go 대국실 연결 창을 열었습니다.');
+  });
+
+  // 내장 연습 대국실 모달
+  const practiceModal = document.getElementById('practice-modal');
+  const practiceCanvas = document.getElementById('practice-goban');
+  let practiceBoard = null;
+
+  function updatePracticeInfo(nextTurn = 1, moveCount = 0) {
+    const modeText = launcherState.mode === 'ai' ? `AI 대국 (${launcherState.level})` : '온라인 연습';
+    document.getElementById('practice-meta-text').textContent = `${modeText} · ${launcherState.size}×${launcherState.size}`;
+    document.getElementById('practice-turn-text').textContent = nextTurn === 1 ? '흑번' : '백번';
+    document.getElementById('practice-moves-count').textContent = `${moveCount}수`;
+  }
+
+  document.getElementById('launch-practice-btn')?.addEventListener('click', () => {
+    const size = Number(launcherState.size);
+    if (!practiceBoard && practiceCanvas) {
+      practiceBoard = new window.GobanBoard(practiceCanvas, {
+        size,
+        onMove: ({ nextTurn, moveCount }) => updatePracticeInfo(nextTurn, moveCount),
+      });
+    } else if (practiceBoard) {
+      practiceBoard.reset(size);
+    }
+    updatePracticeInfo(1, 0);
+    practiceModal.removeAttribute('hidden');
+  });
+
+  document.getElementById('practice-undo-btn')?.addEventListener('click', () => practiceBoard?.undo());
+  document.getElementById('practice-reset-btn')?.addEventListener('click', () => {
+    practiceBoard?.reset(Number(launcherState.size));
+    updatePracticeInfo(1, 0);
+  });
+
+  syncLauncherUI();
+  refreshLauncherServerStatus();
+
+  // =========================================================================
+  // 6. 관리자 모드 인증 & 실시간 대국 모니터링 콘솔
+  // =========================================================================
+  const adminAuthModal = document.getElementById('admin-auth-modal');
+  const adminConsoleModal = document.getElementById('admin-console-modal');
+  const adminAuthForm = document.getElementById('admin-auth-form');
+  const adminPwInput = document.getElementById('admin-password-input');
+  const adminAuthError = document.getElementById('admin-auth-error');
+
+  let adminAuthenticated = false;
+  let monitorBoard = null;
+  let selectedRoomId = null;
+  let streamPaused = false;
+  let pollingTimer = null;
+  let isLiveServerConnected = false;
+  let useDemoFallback = false;
+
+  // 시뮬레이션(Demo) 데이터 (서버 미연결 또는 방 0개일 때 사용자 선택 시 표시)
+  const mockRooms = [
+    {
+      room_id: 'RM-101',
+      mode: 'AI 대국',
+      black_player: '김바둑',
+      white_player: 'K-Go Pro',
+      board_size: 19,
+      move_count: 142,
+      status: '대국중',
+      winrate_black: 56.8,
+      score_lead: '흑 +2.5집',
+      stones: [
+        { x: 3, y: 3, color: 1 }, { x: 15, y: 3, color: 2 },
+        { x: 15, y: 15, color: 1 }, { x: 3, y: 15, color: 2 },
+        { x: 16, y: 5, color: 1 }, { x: 14, y: 3, color: 2 },
+        { x: 5, y: 2, color: 1 }, { x: 2, y: 13, color: 2 },
+        { x: 9, y: 3, color: 1 }, { x: 15, y: 11, color: 2 },
+      ],
+      last_move: { x: 15, y: 11, color: 2, notation: 'Q8' },
+      recent_logs: [
+        '139수: 흑 D16',
+        '140수: 백 Q14',
+        '141수: 흑 K16',
+        '142수: 백 Q16',
+      ],
+    },
+    {
+      room_id: 'RM-102',
+      mode: '온라인 대국',
+      black_player: '이수담',
+      white_player: '박명인',
+      board_size: 19,
+      move_count: 218,
+      status: '종료임박',
+      winrate_black: 38.4,
+      score_lead: '백 +4.5집',
+      stones: [
+        { x: 3, y: 2, color: 1 }, { x: 15, y: 3, color: 2 },
+        { x: 16, y: 15, color: 1 }, { x: 3, y: 15, color: 2 },
+        { x: 10, y: 10, color: 1 }, { x: 9, y: 9, color: 2 },
+        { x: 4, y: 4, color: 1 }, { x: 14, y: 14, color: 2 },
+      ],
+      last_move: { x: 14, y: 14, color: 2, notation: 'P5' },
+      recent_logs: [
+        '215수: 흑 P10',
+        '216수: 백 K10',
+        '217수: 흑 E15',
+        '218수: 백 P5',
+      ],
+    },
+    {
+      room_id: 'RM-103',
+      mode: 'AI 대국',
+      black_player: '게스트_09',
+      white_player: 'K-Go 초급',
+      board_size: 9,
+      move_count: 34,
+      status: '대국중',
+      winrate_black: 64.2,
+      score_lead: '흑 +5.5집',
+      stones: [
+        { x: 2, y: 2, color: 1 }, { x: 6, y: 6, color: 2 },
+        { x: 6, y: 2, color: 1 }, { x: 2, y: 6, color: 2 },
+        { x: 4, y: 4, color: 1 }, { x: 4, y: 2, color: 2 },
+      ],
+      last_move: { x: 4, y: 2, color: 2, notation: 'E7' },
+      recent_logs: [
+        '31수: 흑 E5',
+        '32수: 백 E7',
+        '33수: 흑 C7',
+        '34수: 백 G3',
+      ],
+    },
+  ];
+
+  let activeRooms = [];
+
+  function openAdminConsole() {
+    adminConsoleModal.removeAttribute('hidden');
+    document.getElementById('admin-server-url-input').value = getServerUrl();
+    useDemoFallback = false;
+    runAdminPing();
+    fetchAndRenderRooms();
+    startRealtimePolling();
+  }
+
+  function closeModal(modalEl) {
+    modalEl?.setAttribute('hidden', '');
+    if (modalEl === adminConsoleModal && pollingTimer) {
+      clearInterval(pollingTimer);
+      pollingTimer = null;
+    }
+  }
+
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.closeModal);
+      closeModal(target);
+    });
+  });
+
+  document.getElementById('admin-open-btn')?.addEventListener('click', () => {
+    if (adminAuthenticated) {
+      openAdminConsole();
+    } else {
+      adminAuthError.setAttribute('hidden', '');
+      adminPwInput.value = '';
+      adminAuthModal.removeAttribute('hidden');
+      setTimeout(() => adminPwInput.focus(), 50);
+    }
+  });
+
+  adminAuthForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (adminPwInput.value === getAdminPassword()) {
+      adminAuthenticated = true;
+      closeModal(adminAuthModal);
+      openAdminConsole();
+      showToast('관리자 모드로 로그인되었습니다.');
+    } else {
+      adminAuthError.removeAttribute('hidden');
+    }
+  });
+
+  document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
+    adminAuthenticated = false;
+    closeModal(adminConsoleModal);
+    showToast('관리자 콘솔이 잠금 처리되었습니다.');
+  });
+
+  // 서버 URL 저장 및 전역 반영
+  document.getElementById('admin-save-url-btn')?.addEventListener('click', () => {
+    const raw = document.getElementById('admin-server-url-input').value;
+    const normalized = normalizeServerUrl(raw);
+    localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+    document.getElementById('admin-server-url-input').value = normalized;
+    useDemoFallback = false;
+    syncLauncherUI();
+    refreshLauncherServerStatus();
+    runAdminPing();
+    fetchAndRenderRooms();
+    showToast('K-Go 서버 URL이 저장되어 대국 런처에 즉시 반영되었습니다.');
+  });
+
+  async function runAdminPing() {
+    const badge = document.getElementById('admin-ping-badge');
+    const meta = document.getElementById('admin-ping-meta');
+    const url = document.getElementById('admin-server-url-input').value || getServerUrl();
+    badge.className = 'status-pill standby';
+    badge.textContent = '점검 중...';
+
+    const { ok, latency, data } = await checkServerPing(url);
+    if (ok) {
+      const activeUsers = data?.active_users ?? 0;
+      const maxUsers = data?.max_users ?? 10;
+      badge.className = 'status-pill online';
+      badge.textContent = 'Online';
+      meta.textContent = `응답 상태: 정상 연결 (200 OK) · 지연 시간: ${latency} ms · 동시 접속: ${activeUsers}/${maxUsers}명`;
+      document.getElementById('admin-capacity-text').textContent = `${activeUsers} / ${maxUsers}명`;
+      document.getElementById('admin-capacity-fill').style.width = `${Math.min(100, (activeUsers / maxUsers) * 100)}%`;
+    } else {
+      badge.className = 'status-pill standby';
+      badge.textContent = 'Standby';
+      meta.textContent = '응답 상태: 서버 응답 없음 · 지연 시간: -- ms';
+    }
+  }
+
+  document.getElementById('admin-ping-btn')?.addEventListener('click', () => {
+    runAdminPing();
+    fetchAndRenderRooms();
+  });
+
+  // 클립보드 붙여넣기 버튼 (모바일 터널 URL 입력 편의)
+  document.getElementById('admin-paste-url-btn')?.addEventListener('click', async () => {
+    const inputEl = document.getElementById('admin-server-url-input');
+    if (!inputEl) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (text) {
+          inputEl.value = text;
+          showToast('클립보드에서 서버 주소를 붙여넣었습니다.');
+        } else {
+          showToast('클립보드가 비어 있습니다.');
+        }
+      } else {
+        inputEl.focus();
+        showToast('입력창을 길게 눌러 붙여넣어 주세요.');
+      }
+    } catch {
+      inputEl.focus();
+      showToast('클립보드 접근 권한이 없어 입력창에 직접 붙여넣어 주세요.');
+    }
+  });
+
+  // 모바일 하단 고정 플로팅 바의 [관전/관리자] 버튼 연동
+  document.getElementById('mobile-sticky-admin')?.addEventListener('click', () => {
+    document.getElementById('admin-open-btn')?.click();
+  });
+
+  // 비밀번호 변경
+  document.getElementById('admin-change-pw-btn')?.addEventListener('click', () => {
+    const newPw = document.getElementById('admin-new-pw-input').value.trim();
+    if (newPw.length < 4) {
+      showToast('새 비밀번호는 4자 이상 입력해 주세요.');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.ADMIN_PW, newPw);
+    document.getElementById('admin-new-pw-input').value = '';
+    showToast('관리자 비밀번호가 변경되었습니다.');
+  });
+
+  // 활성 대국방 조회 (실제 백엔드 /api/rooms 호출)
+  async function fetchAndRenderRooms() {
+    const sourceBadge = document.getElementById('admin-data-source');
+    const demoToggleBtn = document.getElementById('admin-demo-toggle-btn');
+
+    if (useDemoFallback) {
+      activeRooms = mockRooms;
+      sourceBadge.className = 'status-pill standby';
+      sourceBadge.textContent = '시뮬레이션(Demo) 모드';
+      if (demoToggleBtn) {
+        demoToggleBtn.hidden = false;
+        demoToggleBtn.textContent = '실시간 서버로 복귀';
+      }
+      document.getElementById('admin-capacity-text').textContent = '3 / 10명 (Demo)';
+      document.getElementById('admin-capacity-fill').style.width = '30%';
+      renderRoomsTable();
+      if (!selectedRoomId && activeRooms.length > 0) {
+        selectRoomForMonitoring(activeRooms[0].room_id);
+      } else if (selectedRoomId) {
+        renderMonitoringViewer();
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await fetch(`${getServerUrl()}api/rooms`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('non-ok');
+      const data = await res.json();
+      isLiveServerConnected = true;
+      activeRooms = Array.isArray(data.rooms) ? data.rooms : [];
+
+      const activeUsers = data.active_users ?? activeRooms.length;
+      const maxUsers = data.max_users ?? 10;
+      document.getElementById('admin-capacity-text').textContent = `${activeUsers} / ${maxUsers}명`;
+      document.getElementById('admin-capacity-fill').style.width = `${Math.min(100, (activeUsers / maxUsers) * 100)}%`;
+
+      sourceBadge.className = 'status-pill online';
+      sourceBadge.textContent = '[실시간 서버 연동중]';
+
+      if (demoToggleBtn) {
+        demoToggleBtn.hidden = activeRooms.length > 0;
+        demoToggleBtn.textContent = '시뮬레이션(Demo) 데이터 전환';
+      }
+    } catch {
+      clearTimeout(timer);
+      isLiveServerConnected = false;
+      activeRooms = [];
+      sourceBadge.className = 'status-pill standby';
+      sourceBadge.textContent = '서버 미연결';
+      if (demoToggleBtn) {
+        demoToggleBtn.hidden = false;
+        demoToggleBtn.textContent = '시뮬레이션(Demo) 데이터 전환';
+      }
+      document.getElementById('admin-capacity-text').textContent = '0 / 10명';
+      document.getElementById('admin-capacity-fill').style.width = '0%';
+    }
+
+    renderRoomsTable();
+    if (activeRooms.length > 0) {
+      const stillExists = activeRooms.some((r) => r.room_id === selectedRoomId);
+      if (!selectedRoomId || !stillExists) {
+        selectRoomForMonitoring(activeRooms[0].room_id);
+      } else {
+        renderMonitoringViewer();
+      }
+    } else {
+      resetMonitoringViewer();
+    }
+  }
+
+  function resetMonitoringViewer() {
+    selectedRoomId = null;
+    document.getElementById('monitor-room-subtitle').textContent = isLiveServerConnected
+      ? '현재 진행 중인 대국방이 없습니다. K-Go 서버에서 대국을 시작하면 자동으로 표시됩니다.'
+      : '서버와 연결되지 않았습니다. 서버를 실행하거나 시뮬레이션(Demo) 데이터를 전환해 주세요.';
+    document.getElementById('monitor-direct-open-btn').disabled = true;
+    document.getElementById('monitor-black-rate').textContent = '흑 50.0%';
+    document.getElementById('monitor-white-rate').textContent = '백 50.0%';
+    document.getElementById('monitor-score-diff').textContent = '접전';
+    document.getElementById('monitor-winrate-fill').style.width = '50%';
+    document.getElementById('monitor-move-log').innerHTML = '<li class="empty-log">표시할 실시간 수순이 없습니다.</li>';
+    if (monitorBoard) {
+      monitorBoard.reset(19);
+    }
+  }
+
+  function renderRoomsTable() {
+    const tbody = document.getElementById('admin-rooms-tbody');
+    if (activeRooms.length === 0) {
+      const msg = isLiveServerConnected
+        ? '현재 K-Go 서버에서 진행 중인 대국이 없습니다 (0개 방). 위 [시뮬레이션(Demo) 데이터 전환] 버튼으로 체험 데이터를 확인할 수 있습니다.'
+        : 'K-Go 서버에 연결할 수 없습니다. 서버 주소를 확인하거나 [시뮬레이션(Demo) 데이터 전환] 버튼을 이용해 주세요.';
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.25rem; color:var(--text-muted); white-space:normal;">${msg}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = activeRooms
+      .map(
+        (room) => `
+      <tr class="${room.room_id === selectedRoomId ? 'selected-row' : ''}">
+        <td><strong>${room.room_id}</strong></td>
+        <td>${room.mode}</td>
+        <td>${room.black_player}(흑) vs ${room.white_player}(백)</td>
+        <td>${room.board_size}×${room.board_size}</td>
+        <td>${room.move_count}수</td>
+        <td><span class="status-pill ${room.status === '대국중' ? 'online' : 'standby'}">${room.status}</span></td>
+        <td>
+          <button type="button" class="btn btn-outline btn-xs monitor-select-btn" data-room-id="${room.room_id}">
+            모니터링
+          </button>
+        </td>
+      </tr>
+    `
+      )
+      .join('');
+
+    tbody.querySelectorAll('.monitor-select-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectRoomForMonitoring(btn.dataset.roomId);
+      });
+    });
+  }
+
+  function selectRoomForMonitoring(roomId) {
+    selectedRoomId = roomId;
+    renderRoomsTable();
+    renderMonitoringViewer();
+  }
+
+  function renderMonitoringViewer() {
+    const room = activeRooms.find((r) => r.room_id === selectedRoomId);
+    if (!room) return;
+
+    document.getElementById('monitor-room-subtitle').textContent =
+      `${room.room_id} · ${room.black_player}(흑) vs ${room.white_player}(백) (${room.board_size}×${room.board_size}, ${room.move_count}수)`;
+
+    const directBtn = document.getElementById('monitor-direct-open-btn');
+    directBtn.disabled = false;
+    directBtn.onclick = () => {
+      const target = `${getServerUrl()}?room=${encodeURIComponent(room.room_id)}&mode=spectate`;
+      window.open(target, '_blank', 'noopener');
+    };
+
+    // 승률 바 업데이트
+    const wrBlack = Number(room.winrate_black ?? 50);
+    const blackRate = wrBlack.toFixed(1);
+    const whiteRate = (100 - wrBlack).toFixed(1);
+    document.getElementById('monitor-black-rate').textContent = `흑 ${blackRate}%`;
+    document.getElementById('monitor-white-rate').textContent = `백 ${whiteRate}%`;
+    document.getElementById('monitor-score-diff').textContent = room.score_lead || '접전';
+    document.getElementById('monitor-winrate-fill').style.width = `${blackRate}%`;
+
+    // 바둑판 캔버스 렌더링 (백엔드 2차원 board 배열 또는 Demo stones 배열)
+    const monitorCanvas = document.getElementById('monitor-goban');
+    if (monitorCanvas && window.GobanBoard) {
+      if (!monitorBoard) {
+        monitorBoard = new window.GobanBoard(monitorCanvas, {
+          size: room.board_size,
+          interactive: false,
+          playSound: false,
+        });
+      }
+      const boardData = room.board || room.stones || [];
+      monitorBoard.setState(room.board_size, boardData, room.last_move || null);
+    }
+
+    // 수순 로그 렌더링
+    const logList = document.getElementById('monitor-move-log');
+    const logs = room.recent_logs || [];
+    if (logs.length === 0) {
+      logList.innerHTML = '<li class="empty-log">아직 착수된 수순이 없습니다.</li>';
+    } else {
+      logList.innerHTML = [...logs]
+        .reverse()
+        .map((entry) => `<li>${entry}</li>`)
+        .join('');
+    }
+  }
+
+  function startRealtimePolling() {
+    if (pollingTimer) clearInterval(pollingTimer);
+    pollingTimer = setInterval(() => {
+      if (streamPaused || adminConsoleModal.hasAttribute('hidden')) return;
+      if (useDemoFallback) {
+        const room = activeRooms.find((r) => r.room_id === selectedRoomId);
+        if (!room) return;
+        const nextMove = room.move_count + 1;
+        const nextColor = nextMove % 2 === 1 ? 1 : 2;
+        let rx = Math.floor(Math.random() * room.board_size);
+        let ry = Math.floor(Math.random() * room.board_size);
+        if (room.stones.some((s) => s.x === rx && s.y === ry)) {
+          rx = (rx + 1) % room.board_size;
+        }
+        room.move_count = nextMove;
+        room.stones.push({ x: rx, y: ry, color: nextColor });
+        const coord = formatCoord(rx, ry, room.board_size);
+        room.last_move = { x: rx, y: ry, color: nextColor, notation: coord };
+        room.recent_logs.push(`${nextMove}수: ${nextColor === 1 ? '흑' : '백'} ${coord}`);
+        if (room.recent_logs.length > 20) room.recent_logs.shift();
+        const delta = (Math.random() - 0.48) * 1.8;
+        room.winrate_black = Math.max(15, Math.min(85, room.winrate_black + delta));
+        const leadDiff = ((room.winrate_black - 50) * 0.25).toFixed(1);
+        room.score_lead = Number(leadDiff) >= 0 ? `흑 +${leadDiff}집` : `백 +${Math.abs(leadDiff)}집`;
+        renderRoomsTable();
+        renderMonitoringViewer();
+      } else {
+        fetchAndRenderRooms();
+      }
+    }, 3000);
+  }
+
+  document.getElementById('admin-demo-toggle-btn')?.addEventListener('click', () => {
+    useDemoFallback = !useDemoFallback;
+    selectedRoomId = null;
+    fetchAndRenderRooms();
+  });
+
+  document.getElementById('admin-refresh-rooms-btn')?.addEventListener('click', fetchAndRenderRooms);
+
+  const streamToggleBtn = document.getElementById('monitor-stream-toggle');
+  streamToggleBtn?.addEventListener('click', () => {
+    streamPaused = !streamPaused;
+    streamToggleBtn.textContent = streamPaused ? '재개' : '일시정지';
+  });
+})();
