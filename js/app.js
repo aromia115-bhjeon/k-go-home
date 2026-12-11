@@ -382,15 +382,10 @@
     }
   }
 
-  function handleQuickPlayConnect() {
+  function launchKGoMatch() {
     const base = getServerUrl();
-    if (!base || (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv()))) {
-      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
-      document.getElementById('launcher')?.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    if (lastServerPingOk === false) {
-      showToast('현재 K-Go 서버가 대기 중입니다. 하단 대국 런처에서 서버 상태를 확인해 주세요.');
+    if (!base || (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) || lastServerPingOk === false) {
+      showToast('현재 K-Go 서버가 대기 중입니다. 아래 런처에서 서버 상태를 확인해 주세요.');
       document.getElementById('launcher')?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
@@ -400,7 +395,10 @@
   }
 
   document.querySelectorAll('.js-quick-play-btn').forEach((btn) => {
-    btn.addEventListener('click', handleQuickPlayConnect);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      launchKGoMatch();
+    });
   });
 
   document.getElementById('launch-match-btn')?.addEventListener('click', () => {
