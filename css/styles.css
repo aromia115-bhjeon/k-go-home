@@ -419,20 +419,34 @@ html[data-theme="dark"] .icon-moon { display: none; }
 .hero-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 1.25rem;
+  align-items: start;
   padding-top: 1.5rem;
   border-top: 1px solid var(--border);
 }
 
 .stat-item strong {
   display: block;
-  font-size: 1.05rem;
+  font-size: 0.96rem;
+  line-height: 1.35;
   color: var(--text);
+  margin-bottom: 0.4rem;
+  word-break: keep-all;
 }
 
-.stat-item span {
+.stat-item strong .stat-ko {
+  display: inline-block;
   font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.stat-item span:not(.stat-ko) {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.55;
   color: var(--text-muted);
+  word-break: keep-all;
 }
 
 .hero-board-card {
@@ -1473,6 +1487,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
   .segmented {
     grid-auto-flow: row;
     grid-template-columns: 1fr;
+  }
+
+  .hero-stats {
+    grid-template-columns: 1fr;
+    gap: 1rem;
   }
 }
 
