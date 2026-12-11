@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>K-Go | 전통의 수담(手談), 차세대 AI 바둑 플랫폼</title>
-  <meta name="description" content="자체 개발 AI 바둑 엔진 DualHeadResNet과 PUCT MCTS 기반 웹 바둑 서비스 K-Go 공식 안내 및 대국 접속 홈페이지" />
+  <title>K-Go 대국실 접속 | AI &amp; 온라인 바둑 플랫폼</title>
+  <meta name="description" content="별도 설치나 서버 주소 입력 없이 버튼 한 번으로 실시간 AI 대국 및 온라인 대국실에 즉시 입장합니다." />
   <meta name="theme-color" content="#C89B54" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="K-Go | 전통의 수담(手談), 차세대 AI 바둑 플랫폼" />
-  <meta property="og:description" content="무설치 웹 브라우저 즉시 대국, 자체 AI 엔진 및 실시간 형세 분석을 지원하는 차세대 AI 바둑 플랫폼 K-Go" />
+  <meta property="og:title" content="K-Go 대국실 접속 | AI &amp; 온라인 바둑 플랫폼" />
+  <meta property="og:description" content="별도 설치나 서버 주소 입력 없이 버튼 한 번으로 실시간 AI 대국 및 온라인 대국실에 즉시 입장합니다." />
   <meta property="og:image" content="assets/icon-512.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=20261211g" />
+  <link rel="stylesheet" href="css/styles.css?v=20261211h" />
 </head>
 <body>
   <!-- ① Sticky GNB -->
@@ -56,7 +56,7 @@
         <button type="button" id="admin-open-btn" class="btn btn-outline btn-sm">
           <span aria-hidden="true">🔒</span> <span class="admin-btn-label">관리자 모드</span>
         </button>
-        <a href="#launcher" class="btn btn-primary btn-sm desktop-only-cta">대국 바로 접속</a>
+        <button type="button" id="gnb-quick-play-btn" class="btn btn-primary btn-sm desktop-only-cta js-quick-play-btn">대국 바로 접속</button>
         <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="모바일 메뉴 열기" aria-expanded="false">☰</button>
       </div>
     </div>
@@ -81,16 +81,19 @@
             DualHeadResNet &amp; PUCT MCTS 자체 엔진 탑재
           </div>
           <h1 class="hero-title">
-            전통의 수담(手談),<br />
-            차세대 AI 바둑 플랫폼 <span class="accent-text">K-Go</span>
+            <span class="accent-text">K-Go</span> 대국실 접속
           </h1>
           <p class="hero-subtitle">
-            무거운 프로그램 설치 없이 브라우저만으로 즐기는 실시간 AI 대국과 온라인 수담.
-            비자나무 바둑판의 깊이 있는 감성과 정밀한 형세 분석을 지금 바로 경험해 보세요.
+            별도 설치나 서버 주소 입력 없이 버튼 한 번으로 실시간 AI 대국 및 온라인 대국실에 즉시 입장합니다.
           </p>
           <div class="hero-cta">
-            <a href="#launcher" class="btn btn-primary btn-lg">▶ K-Go 대국실 바로 접속</a>
+            <button type="button" id="hero-quick-play-btn" class="btn btn-primary btn-lg js-quick-play-btn">▶ K-Go 대국실 바로 접속</button>
             <a href="#development" class="btn btn-outline btn-lg">개발 과정 살펴보기</a>
+          </div>
+          <div style="margin-bottom: 1.5rem;">
+            <span id="hero-server-status-badge" class="status-pill standby" style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.35rem 0.85rem; font-size:0.84rem;">
+              ● K-Go 서버 상태 확인 중...
+            </span>
           </div>
           <div class="hero-stats">
             <div class="stat-item">
@@ -611,16 +614,16 @@
 
   <!-- 모바일 하단 고정 플로팅 액션 바 (768px 이하) -->
   <div class="mobile-bottom-cta" id="mobile-bottom-cta" aria-label="모바일 빠른 실행 바">
-    <a href="#launcher" id="mobile-sticky-play" class="btn btn-primary">▶ K-Go 대국 바로 접속</a>
+    <button type="button" id="mobile-sticky-play" class="btn btn-primary js-quick-play-btn">▶ K-Go 대국 바로 접속</button>
     <button type="button" id="mobile-sticky-admin" class="btn btn-outline">관전/관리자</button>
   </div>
 
   <!-- 알림 토스트 -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261211g"></script>
-  <script src="js/audio.js?v=20261211g"></script>
-  <script src="js/goban.js?v=20261211g"></script>
-  <script src="js/app.js?v=20261211g"></script>
+  <script src="js/config.js?v=20261211h"></script>
+  <script src="js/audio.js?v=20261211h"></script>
+  <script src="js/goban.js?v=20261211h"></script>
+  <script src="js/app.js?v=20261211h"></script>
 </body>
 </html>

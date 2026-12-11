@@ -340,36 +340,77 @@
     }
   }
 
+  const heroServerStatusBadge = document.getElementById('hero-server-status-badge');
+  let lastServerPingOk = null;
+
   async function refreshLauncherServerStatus() {
     const url = getServerUrl();
-    if (!launcherServerBadge) return;
     if (!url) {
-      launcherServerBadge.className = 'status-pill standby';
-      launcherServerBadge.textContent = 'URL 미등록';
+      lastServerPingOk = false;
+      if (launcherServerBadge) {
+        launcherServerBadge.className = 'status-pill standby';
+        launcherServerBadge.textContent = 'URL 미등록';
+      }
+      if (heroServerStatusBadge) {
+        heroServerStatusBadge.className = 'status-pill standby';
+        heroServerStatusBadge.textContent = '● K-Go 서버 대기 중 · 주소 미등록';
+      }
       return;
     }
     const { ok, latency, data } = await checkServerPing(url);
+    lastServerPingOk = ok;
     if (ok) {
       const active = data?.active_users ?? 0;
       const maxU = data?.max_users ?? 10;
-      launcherServerBadge.className = 'status-pill online';
-      launcherServerBadge.textContent = `Online (${latency}ms · ${active}/${maxU}명)`;
+      if (launcherServerBadge) {
+        launcherServerBadge.className = 'status-pill online';
+        launcherServerBadge.textContent = `Online (${latency}ms · ${active}/${maxU}명)`;
+      }
+      if (heroServerStatusBadge) {
+        heroServerStatusBadge.className = 'status-pill online';
+        heroServerStatusBadge.textContent = `● K-Go 서버 온라인 · 즉시 입장 가능 (${active}/${maxU}명)`;
+      }
     } else {
-      launcherServerBadge.className = 'status-pill standby';
-      launcherServerBadge.textContent = 'Standby (대기)';
+      if (launcherServerBadge) {
+        launcherServerBadge.className = 'status-pill standby';
+        launcherServerBadge.textContent = 'Standby (대기)';
+      }
+      if (heroServerStatusBadge) {
+        heroServerStatusBadge.className = 'status-pill standby';
+        heroServerStatusBadge.textContent = '● K-Go 서버 대기 중 · 하단 런처에서 확인';
+      }
     }
   }
 
+  function handleQuickPlayConnect() {
+    const base = getServerUrl();
+    if (!base || (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv()))) {
+      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
+      document.getElementById('launcher')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (lastServerPingOk === false) {
+      showToast('현재 K-Go 서버가 대기 중입니다. 하단 대국 런처에서 서버 상태를 확인해 주세요.');
+      document.getElementById('launcher')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const url = buildTargetPlayUrl();
+    window.open(url, '_blank', 'noopener');
+    showToast('K-Go 대국실로 즉시 입장합니다.');
+  }
+
+  document.querySelectorAll('.js-quick-play-btn').forEach((btn) => {
+    btn.addEventListener('click', handleQuickPlayConnect);
+  });
+
   document.getElementById('launch-match-btn')?.addEventListener('click', () => {
     const base = getServerUrl();
-    if (!base || (isLoopbackUrl(base) && isMobileDevice())) {
-      if (!base) {
-        showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
-        return;
-      }
-      if (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) {
-        showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
-      }
+    if (!base) {
+      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
+      return;
+    }
+    if (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) {
+      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
     }
     const url = buildTargetPlayUrl();
     window.open(url, '_blank', 'noopener');
