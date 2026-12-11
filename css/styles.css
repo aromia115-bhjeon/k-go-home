@@ -1363,6 +1363,67 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 }
 
+/* Gmail OAuth Profile & Dropdown */
+.auth-profile-wrap {
+  position: relative;
+}
+
+.auth-profile-wrap[hidden],
+.auth-login-btn[hidden],
+.auth-dropdown[hidden] {
+  display: none;
+}
+
+.auth-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.auth-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 240px;
+  padding: 0.9rem;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.auth-dropdown-email {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  word-break: break-all;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.auth-dropdown-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+
+@media (max-width: 768px) {
+  .auth-login-btn {
+    padding: 0.42rem 0.55rem;
+    font-size: 0.76rem;
+  }
+  .auth-btn-label {
+    display: none;
+  }
+  .auth-profile-btn {
+    padding: 0.38rem 0.55rem;
+    font-size: 0.76rem;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* Mobile Bottom Sticky CTA Bar */
 .mobile-bottom-cta {
   display: none;

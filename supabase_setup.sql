@@ -90,4 +90,72 @@ GRANT SELECT ON public.kgo_settings TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_kgo_server_url(text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_kgo_passcode(text, text) TO anon, authenticated;
 
+-- ============================================================================
+-- 7. Gmail(Google OAuth) 로그인 사용자 프로필 테이블 및 자동 생성 트리거
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.kgo_profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  player_name text NOT NULL,
+  avatar_url text,
+  rank_label text DEFAULT '입문',
+  updated_at timestamptz DEFAULT now()
+);
+
+ALTER TABLE public.kgo_profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public read kgo_profiles" ON public.kgo_profiles;
+CREATE POLICY "Allow public read kgo_profiles"
+  ON public.kgo_profiles FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow self insert kgo_profiles" ON public.kgo_profiles;
+CREATE POLICY "Allow self insert kgo_profiles"
+  ON public.kgo_profiles FOR INSERT
+  TO authenticated
+  WITH CHECK (auth.uid() = id);
+
+DROP POLICY IF EXISTS "Allow self update kgo_profiles" ON public.kgo_profiles;
+CREATE POLICY "Allow self update kgo_profiles"
+  ON public.kgo_profiles FOR UPDATE
+  TO authenticated
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);
+
+CREATE OR REPLACE FUNCTION public.handle_new_kgo_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name text;
+  v_avatar text;
+BEGIN
+  v_name := COALESCE(
+    NULLIF(trim(new.raw_user_meta_data->>'full_name'), ''),
+    NULLIF(trim(new.raw_user_meta_data->>'name'), ''),
+    NULLIF(split_part(COALESCE(new.email, ''), '@', 1), ''),
+    '대국자'
+  );
+  v_avatar := new.raw_user_meta_data->>'avatar_url';
+
+  INSERT INTO public.kgo_profiles (id, email, player_name, avatar_url, updated_at)
+  VALUES (new.id, COALESCE(new.email, ''), v_name, v_avatar, now())
+  ON CONFLICT (id) DO NOTHING;
+
+  RETURN new;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_kgo ON auth.users;
+CREATE TRIGGER on_auth_user_created_kgo
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_kgo_user();
+
+GRANT SELECT ON public.kgo_profiles TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.kgo_profiles TO authenticated;
+
 NOTIFY pgrst, 'reload schema';

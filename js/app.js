@@ -284,6 +284,196 @@
     color: 'black',
   };
 
+  // =========================================================================
+  // 4-1. Gmail(Google OAuth) 소셜 로그인 & kgo_profiles 동기화
+  // =========================================================================
+  let currentKgoUser = null; // { uid, email, player_name, avatar_url, rank_label }
+  const sbCfg = getSupabaseConfig();
+  const supabaseClient =
+    window.supabase && sbCfg.url && sbCfg.anonKey
+      ? window.supabase.createClient(sbCfg.url.replace(/\/$/, ''), sbCfg.anonKey)
+      : null;
+
+  const authLoginBtn = document.getElementById('auth-login-btn');
+  const authProfileWrap = document.getElementById('auth-profile-wrap');
+  const authProfileBtn = document.getElementById('auth-profile-btn');
+  const authDropdown = document.getElementById('auth-dropdown');
+  const authAvatar = document.getElementById('auth-avatar');
+  const authPlayerLabel = document.getElementById('auth-player-label');
+  const authEmailText = document.getElementById('auth-email-text');
+  const authNameInput = document.getElementById('auth-name-input');
+  const authRankSelect = document.getElementById('auth-rank-select');
+
+  function deriveDefaultPlayerName(user) {
+    const meta = user?.user_metadata || {};
+    const raw = (meta.full_name || meta.name || '').trim();
+    if (raw) return raw;
+    if (user?.email) return user.email.split('@')[0];
+    return '대국자';
+  }
+
+  function renderAuthUI() {
+    if (!authLoginBtn || !authProfileWrap) return;
+    if (!currentKgoUser) {
+      authLoginBtn.removeAttribute('hidden');
+      authProfileWrap.setAttribute('hidden', '');
+      authDropdown?.setAttribute('hidden', '');
+      return;
+    }
+    authLoginBtn.setAttribute('hidden', '');
+    authProfileWrap.removeAttribute('hidden');
+    if (authPlayerLabel) authPlayerLabel.textContent = `${currentKgoUser.player_name}님`;
+    if (authEmailText) authEmailText.textContent = currentKgoUser.email || '';
+    if (authNameInput) authNameInput.value = currentKgoUser.player_name || '';
+    if (authRankSelect) authRankSelect.value = currentKgoUser.rank_label || '입문';
+    if (authAvatar) {
+      if (currentKgoUser.avatar_url) {
+        authAvatar.src = currentKgoUser.avatar_url;
+        authAvatar.removeAttribute('hidden');
+      } else {
+        authAvatar.setAttribute('hidden', '');
+      }
+    }
+  }
+
+  async function loadOrSyncKgoProfile(user) {
+    if (!user) {
+      currentKgoUser = null;
+      renderAuthUI();
+      return;
+    }
+    const fallbackName = deriveDefaultPlayerName(user);
+    const fallbackAvatar = user.user_metadata?.avatar_url || '';
+    let profile = {
+      uid: user.id,
+      email: user.email || '',
+      player_name: fallbackName,
+      avatar_url: fallbackAvatar,
+      rank_label: '입문',
+    };
+
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('kgo_profiles')
+          .select('id, email, player_name, avatar_url, rank_label')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (!error && data) {
+          profile = {
+            uid: user.id,
+            email: data.email || user.email || '',
+            player_name: data.player_name || fallbackName,
+            avatar_url: data.avatar_url || fallbackAvatar,
+            rank_label: data.rank_label || '입문',
+          };
+        } else if (!error && !data) {
+          await supabaseClient.from('kgo_profiles').upsert({
+            id: user.id,
+            email: user.email || '',
+            player_name: fallbackName,
+            avatar_url: fallbackAvatar,
+            rank_label: '입문',
+          });
+        }
+      } catch {
+        // Fallback to metadata if table not yet created
+      }
+    }
+
+    currentKgoUser = profile;
+    renderAuthUI();
+    syncLauncherUI();
+  }
+
+  authLoginBtn?.addEventListener('click', async () => {
+    if (!supabaseClient) {
+      showToast('Supabase 클라이언트 설정을 찾을 수 없습니다.');
+      return;
+    }
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin + window.location.pathname,
+      },
+    });
+    if (error) {
+      showToast(`Gmail 로그인 실패: ${error.message}`);
+    }
+  });
+
+  authProfileBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!authDropdown) return;
+    const isHidden = authDropdown.hasAttribute('hidden');
+    if (isHidden) {
+      authDropdown.removeAttribute('hidden');
+      authProfileBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      authDropdown.setAttribute('hidden', '');
+      authProfileBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (authProfileWrap && !authProfileWrap.contains(e.target)) {
+      authDropdown?.setAttribute('hidden', '');
+      authProfileBtn?.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  document.getElementById('auth-save-profile-btn')?.addEventListener('click', async () => {
+    if (!currentKgoUser) return;
+    const newName = (authNameInput?.value || '').trim();
+    const newRank = authRankSelect?.value || '입문';
+    if (!newName) {
+      showToast('대국명을 입력해 주세요.');
+      return;
+    }
+    if (supabaseClient) {
+      const { error } = await supabaseClient
+        .from('kgo_profiles')
+        .upsert({
+          id: currentKgoUser.uid,
+          email: currentKgoUser.email,
+          player_name: newName,
+          avatar_url: currentKgoUser.avatar_url,
+          rank_label: newRank,
+          updated_at: new Date().toISOString(),
+        });
+      if (error) {
+        showToast(`프로필 저장 실패: ${error.message}`);
+        return;
+      }
+    }
+    currentKgoUser.player_name = newName;
+    currentKgoUser.rank_label = newRank;
+    renderAuthUI();
+    syncLauncherUI();
+    authDropdown?.setAttribute('hidden', '');
+    showToast(`대국명이 '${newName}'(으)로 저장되었습니다.`);
+  });
+
+  document.getElementById('auth-logout-btn')?.addEventListener('click', async () => {
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    currentKgoUser = null;
+    renderAuthUI();
+    syncLauncherUI();
+    showToast('로그아웃되었습니다.');
+  });
+
+  if (supabaseClient) {
+    supabaseClient.auth.getSession().then(({ data }) => {
+      loadOrSyncKgoProfile(data?.session?.user || null);
+    });
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      loadOrSyncKgoProfile(session?.user || null);
+    });
+  }
+
   const levelGroup = document.getElementById('launcher-level-group');
   const levelSelect = document.getElementById('launcher-level');
   const launcherServerUrlEl = document.getElementById('launcher-server-url');
@@ -300,6 +490,11 @@
     });
     if (launcherState.mode === 'ai') {
       params.set('level', launcherState.level);
+    }
+    if (currentKgoUser) {
+      if (currentKgoUser.player_name) params.set('player', currentKgoUser.player_name);
+      if (currentKgoUser.email) params.set('email', currentKgoUser.email);
+      if (currentKgoUser.uid) params.set('uid', currentKgoUser.uid);
     }
     return `${base}?${params.toString()}`;
   }

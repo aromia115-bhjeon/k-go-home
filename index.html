@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=20261211q" />
+  <link rel="stylesheet" href="css/styles.css?v=20261211r" />
 </head>
 <body>
   <!-- ① Sticky GNB -->
@@ -49,6 +49,45 @@
           <span class="sound-on" aria-hidden="true">🔊</span>
           <span class="sound-off" aria-hidden="true">🔇</span>
         </button>
+        <button type="button" id="auth-login-btn" class="btn btn-outline btn-sm auth-login-btn" title="Gmail 계정으로 로그인">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.05 3.02l3.31 2.57c1.93-1.78 3.04-4.4 3.04-7.5 0-.72-.06-1.41-.19-2.08H12z"/>
+            <path fill="#4285F4" d="M21.61 12.2c0-.72-.06-1.41-.19-2.08H12v3.9h5.5c-.24 1.25-.96 2.31-2.05 3.02l3.31 2.57c1.93-1.78 3.04-4.4 3.04-7.5z"/>
+            <path fill="#FBBC05" d="M5.27 14.29A7.19 7.19 0 0 1 4.9 12c0-.8.14-1.57.37-2.29L1.96 7.14A11.96 11.96 0 0 0 .8 12c0 1.93.46 3.76 1.16 5.36l3.31-3.07z"/>
+            <path fill="#34A853" d="M12 22c3.24 0 5.96-1.07 7.95-2.91l-3.31-2.57c-1.07.72-2.44 1.15-4.64 1.15-3.57 0-6.6-2.41-7.68-5.65L1.96 14.59C3.94 18.96 7.68 22 12 22z"/>
+          </svg>
+          <span class="auth-btn-label">Gmail 로그인</span>
+        </button>
+
+        <div class="auth-profile-wrap" id="auth-profile-wrap" hidden>
+          <button type="button" id="auth-profile-btn" class="btn btn-outline btn-sm auth-profile-btn" aria-expanded="false">
+            <img id="auth-avatar" class="auth-avatar" alt="" hidden />
+            <span id="auth-player-label">대국자님</span>
+            <span aria-hidden="true" style="font-size:0.7rem;">▾</span>
+          </button>
+          <div class="auth-dropdown card" id="auth-dropdown" hidden>
+            <div class="auth-dropdown-email" id="auth-email-text"></div>
+            <div class="form-group">
+              <label class="form-label" for="auth-name-input" style="font-size:0.78rem;">대국명 변경</label>
+              <input type="text" id="auth-name-input" class="form-input form-input-sm" maxlength="20" placeholder="대국명 입력" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="auth-rank-select" style="font-size:0.78rem;">기력 설정</label>
+              <select id="auth-rank-select" class="form-select form-input-sm">
+                <option value="입문">입문</option>
+                <option value="초급">초급</option>
+                <option value="중급">중급</option>
+                <option value="고급">고급</option>
+                <option value="유단자">유단자</option>
+              </select>
+            </div>
+            <div class="auth-dropdown-actions">
+              <button type="button" id="auth-save-profile-btn" class="btn btn-primary btn-xs" style="flex:1;">저장</button>
+              <button type="button" id="auth-logout-btn" class="btn btn-ghost btn-xs">로그아웃</button>
+            </div>
+          </div>
+        </div>
+
         <button type="button" id="admin-open-btn" class="btn btn-outline btn-sm">
           <span aria-hidden="true">🔒</span> <span class="admin-btn-label">관리자 모드</span>
         </button>
@@ -393,9 +432,10 @@
   <!-- 알림 토스트 -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261211q"></script>
-  <script src="js/audio.js?v=20261211q"></script>
-  <script src="js/goban.js?v=20261211q"></script>
-  <script src="js/app.js?v=20261211q"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js?v=20261211r"></script>
+  <script src="js/audio.js?v=20261211r"></script>
+  <script src="js/goban.js?v=20261211r"></script>
+  <script src="js/app.js?v=20261211r"></script>
 </body>
 </html>
