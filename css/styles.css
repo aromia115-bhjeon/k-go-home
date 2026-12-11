@@ -1107,6 +1107,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
 .panel-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
@@ -1114,6 +1115,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
 .panel-head h4 {
   font-size: 0.96rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .panel-head small {

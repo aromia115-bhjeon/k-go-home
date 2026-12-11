@@ -5,10 +5,19 @@
     THEME: 'kgo_theme',
     SERVER_URL: 'kgo_server_url',
     ADMIN_PW: 'kgo_admin_pw',
-    GH_TOKEN: 'kgo_gh_token',
-    SB_URL: 'kgo_sb_url',
-    SB_KEY: 'kgo_sb_key',
   };
+
+  function getSupabaseConfig() {
+    const cfg = window.KGO_CONFIG || {};
+    return {
+      url: normalizeServerUrl(cfg.SUPABASE_URL || ''),
+      anonKey: (cfg.SUPABASE_ANON_KEY || '').trim(),
+    };
+  }
+
+  function isMobileDevice() {
+    return window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  }
 
   function isLocalHostEnv() {
     return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:';
@@ -354,78 +363,64 @@
 
   document.getElementById('launch-match-btn')?.addEventListener('click', () => {
     const base = getServerUrl();
-    if (!base) {
-      showToast('아직 K-Go 서버 URL이 등록되지 않았습니다. 관리자 모드에서 터널 주소를 등록해 주세요.');
-      return;
-    }
-    if (isLoopbackUrl(base) && !isLocalHostEnv()) {
-      showToast('현재 로컬 주소(127.0.0.1)로 설정되어 있어 외부/모바일 기기에서는 연결할 수 없습니다.');
+    if (!base || (isLoopbackUrl(base) && isMobileDevice())) {
+      if (!base) {
+        showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
+        return;
+      }
+      if (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) {
+        showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
+      }
     }
     const url = buildTargetPlayUrl();
     window.open(url, '_blank', 'noopener');
     showToast('K-Go 대국실 연결 창을 열었습니다.');
   });
 
-  // 페이지 로드 시 원격 설정(Supabase / config.json)에서 최신 서버 URL 동기화
+  // 페이지 로드 시 Supabase kgo_settings에서 최신 전역 서버 URL 동기화
   async function syncRemoteServerUrl() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('server')) return; // 명시적 ?server= 파라미터 우선
 
     const cloudStatusEl = document.getElementById('admin-cloud-status');
-    const sbUrl = localStorage.getItem(STORAGE_KEYS.SB_URL);
-    const sbKey = localStorage.getItem(STORAGE_KEYS.SB_KEY);
+    const sb = getSupabaseConfig();
 
-    // 1. Supabase 설정이 있는 경우
-    if (sbUrl && sbKey) {
+    if (sb.url && sb.anonKey) {
       try {
-        const res = await fetch(`${normalizeServerUrl(sbUrl)}rest/v1/app_config?key=eq.kgo_server_url&select=value`, {
-          headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+        const res = await fetch(`${sb.url}rest/v1/kgo_settings?id=eq.default&select=server_url,updated_at`, {
+          headers: {
+            apikey: sb.anonKey,
+            Authorization: `Bearer ${sb.anonKey}`,
+          },
+          cache: 'no-store',
         });
         if (res.ok) {
           const rows = await res.json();
-          if (Array.isArray(rows) && rows[0]?.value && /^https?:\/\//i.test(rows[0].value)) {
-            const normalized = normalizeServerUrl(rows[0].value);
+          const row = Array.isArray(rows) ? rows[0] : null;
+          if (row && row.server_url && /^https?:\/\//i.test(row.server_url)) {
+            const normalized = normalizeServerUrl(row.server_url);
             localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
             syncLauncherUI();
             refreshLauncherServerStatus();
-            if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: Supabase 연동 완료 (${normalized})`;
+            const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
+            if (cloudStatusEl) {
+              cloudStatusEl.textContent = `Supabase 전역 동기화 완료${updatedStr ? ` (${updatedStr})` : ''}`;
+            }
             return;
+          }
+          if (cloudStatusEl) {
+            cloudStatusEl.textContent = 'Supabase 연결됨 · 등록된 외부 터널 URL 없음';
           }
         }
       } catch {
-        // Fallback to config.json
-      }
-    }
-
-    // 2. config.json (로컬 경로 및 GitHub Raw 캐시 우회 경로) 조회
-    const candidates = [`config.json?t=${Date.now()}`];
-    if (location.hostname.endsWith('github.io')) {
-      candidates.unshift(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/config.json?t=${Date.now()}`);
-    }
-
-    for (const endpoint of candidates) {
-      try {
-        const res = await fetch(endpoint, { cache: 'no-store' });
-        if (!res.ok) continue;
-        const cfg = await res.json();
-        if (cfg && cfg.kgo_server_url && /^https?:\/\//i.test(cfg.kgo_server_url)) {
-          const normalized = normalizeServerUrl(cfg.kgo_server_url);
-          localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
-          syncLauncherUI();
-          refreshLauncherServerStatus();
-          if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: config.json 반영 완료 (${normalized})`;
-          return;
+        if (cloudStatusEl) {
+          cloudStatusEl.textContent = 'Supabase 조회 대기 중 (로컬 캐시 사용)';
         }
-      } catch {
-        // Try next candidate
       }
     }
 
-    if (cloudStatusEl) {
-      cloudStatusEl.textContent = '원격 동기화: 등록된 공용 터널 URL 없음 (로컬 저장값 사용)';
-    }
-    if (!isLocalHostEnv() && (!getServerUrl() || isLoopbackUrl(getServerUrl()))) {
-      showToast('외부/모바일 접속 안내: PC 관리자 모드에서 cloudflared 주소를 전역 반영해 주세요.');
+    if ((isMobileDevice() || !isLocalHostEnv()) && (!getServerUrl() || isLoopbackUrl(getServerUrl()))) {
+      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
     }
   }
 
@@ -563,12 +558,6 @@
   function openAdminConsole() {
     adminConsoleModal.removeAttribute('hidden');
     document.getElementById('admin-server-url-input').value = getServerUrl();
-    const ghInput = document.getElementById('admin-gh-token-input');
-    const sbUrlInput = document.getElementById('admin-sb-url-input');
-    const sbKeyInput = document.getElementById('admin-sb-key-input');
-    if (ghInput) ghInput.value = localStorage.getItem(STORAGE_KEYS.GH_TOKEN) || '';
-    if (sbUrlInput) sbUrlInput.value = localStorage.getItem(STORAGE_KEYS.SB_URL) || '';
-    if (sbKeyInput) sbKeyInput.value = localStorage.getItem(STORAGE_KEYS.SB_KEY) || '';
     useDemoFallback = false;
     runAdminPing();
     fetchAndRenderRooms();
@@ -621,98 +610,44 @@
 
   async function pushRemoteServerUrl(normalizedUrl) {
     const cloudStatusEl = document.getElementById('admin-cloud-status');
-    const sbUrl = localStorage.getItem(STORAGE_KEYS.SB_URL);
-    const sbKey = localStorage.getItem(STORAGE_KEYS.SB_KEY);
-    const ghToken = localStorage.getItem(STORAGE_KEYS.GH_TOKEN);
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.anonKey) {
+      if (cloudStatusEl) cloudStatusEl.textContent = 'Supabase 설정이 없습니다. (로컬 저장만 완료)';
+      return false;
+    }
 
-    if (sbUrl && sbKey) {
-      try {
-        if (cloudStatusEl) cloudStatusEl.textContent = '원격 동기화: Supabase 반영 중...';
-        const res = await fetch(`${normalizeServerUrl(sbUrl)}rest/v1/app_config`, {
-          method: 'POST',
-          headers: {
-            apikey: sbKey,
-            Authorization: `Bearer ${sbKey}`,
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates',
-          },
-          body: JSON.stringify({
-            key: 'kgo_server_url',
-            value: normalizedUrl,
-            updated_at: new Date().toISOString(),
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: Supabase 전역 반영 완료 (${normalizedUrl})`;
-        showToast('Supabase에 전역 서버 URL이 반영되었습니다.');
-        return true;
-      } catch (err) {
-        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화 실패 (Supabase: ${err.message})`;
+    try {
+      if (cloudStatusEl) cloudStatusEl.textContent = 'Supabase 전역 DB 반영 중...';
+      const res = await fetch(`${sb.url}rest/v1/rpc/update_kgo_server_url`, {
+        method: 'POST',
+        headers: {
+          apikey: sb.anonKey,
+          Authorization: `Bearer ${sb.anonKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_passcode: getAdminPassword(),
+          p_new_url: normalizedUrl,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || `HTTP ${res.status}`);
       }
-    }
-
-    if (ghToken) {
-      try {
-        if (cloudStatusEl) cloudStatusEl.textContent = '원격 동기화: GitHub config.json 커밋 중...';
-        const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/contents/config.json`;
-        const getRes = await fetch(apiUrl, {
-          headers: { Authorization: `Bearer ${ghToken}`, Accept: 'application/vnd.github+json' },
-        });
-        let sha = undefined;
-        if (getRes.ok) {
-          const meta = await getRes.json();
-          sha = meta.sha;
-        }
-        const payloadObj = {
-          kgo_server_url: normalizedUrl,
-          updated_at: new Date().toISOString(),
-          note: 'K-Go 전역 서버 URL 설정 파일',
-        };
-        const contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj, null, 2) + '\n')));
-        const putRes = await fetch(apiUrl, {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${ghToken}`,
-            Accept: 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            message: `chore: update kgo_server_url to ${normalizedUrl}`,
-            content: contentB64,
-            branch: 'main',
-            ...(sha ? { sha } : {}),
-          }),
-        });
-        if (!putRes.ok) throw new Error(`HTTP ${putRes.status}`);
-        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화: GitHub config.json 전역 반영 완료`;
-        showToast('GitHub config.json에 전역 반영되었습니다. (모든 기기에 즉시 적용)');
-        return true;
-      } catch (err) {
-        if (cloudStatusEl) cloudStatusEl.textContent = `원격 동기화 실패 (GitHub: ${err.message})`;
-        showToast('GitHub 원격 반영에 실패했습니다. 토큰 권한을 확인해 주세요.');
-        return false;
+      const updatedStr = data?.updated_at ? new Date(data.updated_at).toLocaleString('ko-KR') : new Date().toLocaleString('ko-KR');
+      if (cloudStatusEl) {
+        cloudStatusEl.textContent = `Supabase 전역 반영 완료 (${updatedStr})`;
       }
+      showToast('전역 서버 URL이 업데이트되었습니다. 모든 모바일/PC 기기에 즉시 반영됩니다.');
+      return true;
+    } catch (err) {
+      if (cloudStatusEl) {
+        cloudStatusEl.textContent = `Supabase 반영 실패: ${err.message}`;
+      }
+      showToast(`클라우드 전역 반영 실패 (${err.message}) · 로컬에는 저장되었습니다.`);
+      return false;
     }
-
-    if (cloudStatusEl) {
-      cloudStatusEl.textContent = '로컬 저장 완료 (전역 자동 반영을 위해 하단 클라우드 인증키 설정 또는 공유 링크를 사용하세요)';
-    }
-    return false;
   }
-
-  // 클라우드 인증키 저장 (이 PC 브라우저 전용)
-  document.getElementById('admin-save-cloud-creds-btn')?.addEventListener('click', () => {
-    const ghToken = document.getElementById('admin-gh-token-input')?.value.trim() || '';
-    const sbUrl = document.getElementById('admin-sb-url-input')?.value.trim() || '';
-    const sbKey = document.getElementById('admin-sb-key-input')?.value.trim() || '';
-    if (ghToken) localStorage.setItem(STORAGE_KEYS.GH_TOKEN, ghToken);
-    else localStorage.removeItem(STORAGE_KEYS.GH_TOKEN);
-    if (sbUrl) localStorage.setItem(STORAGE_KEYS.SB_URL, sbUrl);
-    else localStorage.removeItem(STORAGE_KEYS.SB_URL);
-    if (sbKey) localStorage.setItem(STORAGE_KEYS.SB_KEY, sbKey);
-    else localStorage.removeItem(STORAGE_KEYS.SB_KEY);
-    showToast('클라우드 인증키가 이 PC 브라우저에 저장되었습니다.');
-  });
 
   // 모바일 공유 링크 복사 (?server=...)
   document.getElementById('admin-copy-share-btn')?.addEventListener('click', async () => {
@@ -808,12 +743,29 @@
     document.getElementById('admin-open-btn')?.click();
   });
 
-  // 비밀번호 변경
-  document.getElementById('admin-change-pw-btn')?.addEventListener('click', () => {
+  // 비밀번호 변경 (로컬 및 Supabase RPC 동기화)
+  document.getElementById('admin-change-pw-btn')?.addEventListener('click', async () => {
     const newPw = document.getElementById('admin-new-pw-input').value.trim();
     if (newPw.length < 4) {
       showToast('새 비밀번호는 4자 이상 입력해 주세요.');
       return;
+    }
+    const oldPw = getAdminPassword();
+    const sb = getSupabaseConfig();
+    if (sb.url && sb.anonKey) {
+      try {
+        await fetch(`${sb.url}rest/v1/rpc/update_kgo_passcode`, {
+          method: 'POST',
+          headers: {
+            apikey: sb.anonKey,
+            Authorization: `Bearer ${sb.anonKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ p_old_passcode: oldPw, p_new_passcode: newPw }),
+        });
+      } catch {
+        // Ignore if RPC not yet provisioned
+      }
     }
     localStorage.setItem(STORAGE_KEYS.ADMIN_PW, newPw);
     document.getElementById('admin-new-pw-input').value = '';
