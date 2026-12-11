@@ -535,7 +535,10 @@
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
       const target = `${normalizeServerUrl(url)}api/status`;
-      const res = await fetch(target, { signal: controller.signal });
+      const res = await fetch(target, {
+        signal: controller.signal,
+        headers: { 'ngrok-skip-browser-warning': 'true' },
+      });
       clearTimeout(timer);
       const latency = Math.round(performance.now() - start);
       if (!res.ok) return { ok: false, latency, data: null };
@@ -1104,7 +1107,10 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      const res = await fetch(`${getServerUrl()}api/rooms`, { signal: controller.signal });
+      const res = await fetch(`${getServerUrl()}api/rooms`, {
+        signal: controller.signal,
+        headers: { 'ngrok-skip-browser-warning': 'true' },
+      });
       clearTimeout(timer);
       if (!res.ok) throw new Error('non-ok');
       const data = await res.json();
