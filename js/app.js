@@ -641,15 +641,18 @@
     if (!sb.url || !sb.anonKey) {
       if (cloudStatusEl) {
         cloudStatusEl.style.color = 'var(--danger)';
-        cloudStatusEl.textContent = 'Supabase 설정(KGO_CONFIG)이 없습니다.';
+        cloudStatusEl.style.fontWeight = '600';
+        cloudStatusEl.textContent = 'DB 저장 실패: Supabase 설정(KGO_CONFIG)이 없습니다.';
       }
+      showToast('DB 저장 실패: Supabase 설정이 없습니다.');
       return false;
     }
 
     try {
       if (cloudStatusEl) {
         cloudStatusEl.style.color = 'var(--text-muted)';
-        cloudStatusEl.textContent = 'Supabase 전역 DB 반영 중...';
+        cloudStatusEl.style.fontWeight = '400';
+        cloudStatusEl.textContent = 'Supabase 전역 DB 반영 및 검증 중...';
       }
       const res = await fetch(`${sb.url}rest/v1/rpc/update_kgo_server_url`, {
         method: 'POST',
@@ -668,21 +671,41 @@
         const msg = data?.message || data?.hint || res.statusText || 'Unknown error';
         throw new Error(`HTTP ${res.status} - ${msg}`);
       }
-      const updatedStr = data?.updated_at ? new Date(data.updated_at).toLocaleString('ko-KR') : new Date().toLocaleString('ko-KR');
+
+      // 실제 DB에 저장되었는지 즉시 재조회하여 대조 검증
+      const verifyRes = await fetch(`${sb.url}rest/v1/kgo_settings?id=eq.default&select=server_url,updated_at`, {
+        headers: {
+          apikey: sb.anonKey,
+          Authorization: `Bearer ${sb.anonKey}`,
+        },
+        cache: 'no-store',
+      });
+      if (!verifyRes.ok) {
+        throw new Error(`DB 검증 조회 실패 (HTTP ${verifyRes.status})`);
+      }
+      const verifyRows = await verifyRes.json();
+      const verifiedRow = Array.isArray(verifyRows) ? verifyRows[0] : null;
+      if (!verifiedRow || normalizeServerUrl(verifiedRow.server_url) !== normalizedUrl) {
+        throw new Error('DB 저장 값 불일치 (관리자 비밀번호 불일치 또는 RPC 권한 오류)');
+      }
+
+      const updatedStr = verifiedRow.updated_at
+        ? new Date(verifiedRow.updated_at).toLocaleString('ko-KR')
+        : new Date().toLocaleString('ko-KR');
       if (cloudStatusEl) {
         cloudStatusEl.style.color = 'var(--success)';
         cloudStatusEl.style.fontWeight = '600';
-        cloudStatusEl.textContent = `Supabase 전역 동기화 완료 (모든 PC/모바일 즉시 반영) · ${updatedStr}`;
+        cloudStatusEl.textContent = `Supabase DB 반영 완료 (모든 PC/모바일 즉시 반영) · ${updatedStr}`;
       }
-      showToast('전역 서버 URL이 업데이트되었습니다. 모든 모바일/PC 기기에 즉시 반영됩니다.');
+      showToast('Supabase DB 반영 완료! 모든 PC/모바일에 즉시 반영됩니다.');
       return true;
     } catch (err) {
       if (cloudStatusEl) {
         cloudStatusEl.style.color = 'var(--danger)';
         cloudStatusEl.style.fontWeight = '600';
-        cloudStatusEl.textContent = `Supabase 저장 실패: ${err.message}`;
+        cloudStatusEl.textContent = `DB 저장 실패: 관리자 비밀번호 불일치 또는 RPC 권한 오류 (${err.message})`;
       }
-      showToast(`Supabase 저장 실패 (${err.message})`);
+      showToast(`DB 저장 실패: ${err.message}`);
       return false;
     }
   }
@@ -712,16 +735,15 @@
       showToast('올바른 http:// 또는 https:// 서버 주소를 입력해 주세요.');
       return;
     }
-    localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
     document.getElementById('admin-server-url-input').value = normalized;
-    useDemoFallback = false;
-    syncLauncherUI();
-    refreshLauncherServerStatus();
-    runAdminPing();
-    fetchAndRenderRooms();
     const synced = await pushRemoteServerUrl(normalized);
-    if (!synced) {
-      showToast('이 브라우저의 대국 런처에 반영되었습니다.');
+    if (synced) {
+      localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+      useDemoFallback = false;
+      syncLauncherUI();
+      refreshLauncherServerStatus();
+      runAdminPing();
+      fetchAndRenderRooms();
     }
   });
 

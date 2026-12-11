@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS public.kgo_admin_auth (
 
 INSERT INTO public.kgo_admin_auth (id, passcode)
 VALUES ('default', 'admin1234')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+  SET passcode = EXCLUDED.passcode;
 
 -- 3. Row Level Security (RLS) 설정
 ALTER TABLE public.kgo_settings ENABLE ROW LEVEL SECURITY;
