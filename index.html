@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=20261211i" />
+  <link rel="stylesheet" href="css/styles.css?v=20261211j" />
 </head>
 <body>
   <!-- ① Sticky GNB -->
@@ -38,10 +38,6 @@
 
       <nav class="gnb-nav" aria-label="주요 메뉴">
         <a href="#development">개발 과정</a>
-        <a href="#features">특징</a>
-        <a href="#capabilities">주요 기능</a>
-        <a href="#guide">사용법</a>
-        <a href="#launcher">대국 입장</a>
       </nav>
 
       <div class="gnb-actions">
@@ -64,10 +60,7 @@
     <!-- Mobile Nav Drawer -->
     <div class="mobile-nav" id="mobile-nav" hidden>
       <a href="#development">개발 과정</a>
-      <a href="#features">특징</a>
-      <a href="#capabilities">주요 기능</a>
-      <a href="#guide">사용법</a>
-      <a href="#launcher">대국 입장</a>
+      <a href="#hero" class="js-quick-play-btn">대국 바로 접속</a>
     </div>
   </header>
 
@@ -103,8 +96,8 @@
               <span>웹 브라우저 즉시 실행</span>
             </div>
             <div class="stat-item">
-              <strong>9×9 · 19×19</strong>
-              <span>입문부터 정식 대국까지</span>
+              <strong>실시간 형세 현황</strong>
+              <span>사활 시각화</span>
             </div>
             <div class="stat-item">
               <strong>Cloudflared</strong>
@@ -196,228 +189,6 @@
       </div>
     </section>
 
-    <!-- ④ Section 2: 핵심 특징 (Bento Grid) -->
-    <section id="features" class="section">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-kicker">CORE ADVANTAGES</span>
-          <h2 class="section-title">K-Go만의 핵심 특징</h2>
-          <p class="section-desc">대국에 온전히 몰입할 수 있도록 시각적 편안함과 분석 도구를 조화롭게 담았습니다.</p>
-        </div>
-
-        <div class="bento-grid">
-          <article class="card bento-card bento-wide">
-            <div class="bento-icon" aria-hidden="true">🌐</div>
-            <h3>무설치 멀티 디바이스 접속</h3>
-            <p>별도의 앱이나 프로그램을 내려받을 필요가 없습니다. PC, 태블릿, 스마트폰 브라우저에서 주소창에 URL만 입력하면 즉시 대국실로 연결됩니다.</p>
-            <div class="bento-pills">
-              <span>Windows / macOS</span>
-              <span>iOS / Android</span>
-              <span>즉시 링크 공유</span>
-            </div>
-          </article>
-
-          <article class="card bento-card bento-tall">
-            <div class="bento-icon" aria-hidden="true">📊</div>
-            <h3>실시간 형세 현황 및 사활 시각화</h3>
-            <p>대국 중 언제든 현재 승률 그래프와 반투명 흑·백 집 영역을 확인해 직관적으로 국면을 파악할 수 있습니다.</p>
-            <div class="mini-winrate-widget" aria-hidden="true">
-              <div class="mini-winrate-labels">
-                <span>흑 56.4%</span>
-                <span>흑 +2.5집 예상</span>
-                <span>백 43.6%</span>
-              </div>
-              <div class="winrate-track">
-                <div class="winrate-fill-black" style="width: 56.4%"></div>
-              </div>
-              <div class="territory-legend">
-                <span><i class="swatch-black"></i> 흑 세력</span>
-                <span><i class="swatch-white"></i> 백 세력</span>
-              </div>
-            </div>
-          </article>
-
-          <article class="card bento-card">
-            <div class="bento-icon" aria-hidden="true">🪵</div>
-            <h3>비자나무 타격감 &amp; 시인성</h3>
-            <p>장시간 대국에도 눈의 피로를 줄이는 한지·비자나무 톤의 배색과 웹 오디오 착수음으로 실제 바둑판 앞의 감각을 구현했습니다.</p>
-          </article>
-
-          <article class="card bento-card">
-            <div class="bento-icon" aria-hidden="true">📱</div>
-            <h3>모바일 오착 방지 (2단계 착수)</h3>
-            <p>작은 터치 화면에서도 실수로 다른 곳에 돌을 놓지 않도록, 1차 위치 지정 후 확인 버튼을 누르는 2단계 착수 모드를 지원합니다.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ⑤ Section 3: 주요 기능 안내 (Interactive Tab UI) -->
-    <section id="capabilities" class="section section-alt">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-kicker">KEY FEATURES</span>
-          <h2 class="section-title">주요 기능 안내</h2>
-          <p class="section-desc">원하는 기능을 선택해 K-Go 대국실의 실제 화면 구성을 미리 확인해 보세요.</p>
-        </div>
-
-        <div class="tabs-layout">
-          <div class="tab-list" role="tablist" aria-label="K-Go 주요 기능">
-            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="ai">
-              <span class="tab-num">01</span>
-              <div>
-                <strong>AI 대국 모드</strong>
-                <small>입문~고수 기력별 맞춤형 AI 대국</small>
-              </div>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="online">
-              <span class="tab-num">02</span>
-              <div>
-                <strong>실시간 온라인 대국</strong>
-                <small>최대 10명 동시 접속 지원, 친선전 및 관전</small>
-              </div>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="analysis">
-              <span class="tab-num">03</span>
-              <div>
-                <strong>실시간 형세분석 &amp; 패스</strong>
-                <small>국면별 승률 변화 및 집 차이 계산</small>
-              </div>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="sgf">
-              <span class="tab-num">04</span>
-              <div>
-                <strong>기보 저장 및 복기</strong>
-                <small>SGF 포맷 호환 및 수순별 복기 지원</small>
-              </div>
-            </button>
-          </div>
-
-          <div class="card tab-preview" id="tab-preview">
-            <div class="preview-topbar">
-              <span class="preview-badge" id="preview-badge">AI 대국 모드</span>
-              <span class="preview-sub" id="preview-sub">DualHeadResNet + PUCT MCTS</span>
-            </div>
-            <p class="preview-desc" id="preview-desc">
-              입문, 초급, 중급, 고급, 최강(프로급) 5단계 기력 설정을 통해 내 실력에 꼭 맞는 AI와 대국할 수 있습니다.
-            </p>
-            <div class="preview-stage" id="preview-stage">
-              <!-- Dynamic mockup rendered by app.js -->
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ⑥ Section 4: 사용법 가이드 -->
-    <section id="guide" class="section">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-kicker">HOW TO PLAY</span>
-          <h2 class="section-title">3단계로 시작하는 K-Go 대국</h2>
-          <p class="section-desc">복잡한 절차 없이 세 단계만 거치면 바로 수담을 나눌 수 있습니다.</p>
-        </div>
-
-        <div class="guide-grid">
-          <article class="card guide-card">
-            <div class="guide-step">Step 01</div>
-            <h3>대국 모드 및 서버 확인</h3>
-            <p>AI와의 훈련 대국 또는 지인과 함께하는 실시간 온라인 대국실을 선택하고, 연결된 K-Go 서버 상태를 확인합니다.</p>
-          </article>
-          <article class="card guide-card">
-            <div class="guide-step">Step 02</div>
-            <h3>판 크기 및 조건 설정</h3>
-            <p>정식 <code>19×19</code> 또는 빠른 입문용 <code>9×9</code> 바둑판을 고르고, AI 난이도와 흑·백 돌 색상을 지정합니다.</p>
-          </article>
-          <article class="card guide-card">
-            <div class="guide-step">Step 03</div>
-            <h3>착수 및 복기</h3>
-            <p>마우스 클릭(모바일은 2단계 터치 확인)으로 착수하며, 대국 중 형세 현황 확인과 종료 후 SGF 기보 복기를 진행합니다.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ⑦ Section 5: 대국 모드 런처 -->
-    <section id="launcher" class="section section-alt">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-kicker">PLAY MODE GATEWAY</span>
-          <h2 class="section-title">K-Go 대국 모드 런처</h2>
-          <p class="section-desc">원하는 대국 옵션을 선택하면 현재 등록된 K-Go 서버로 즉시 연결됩니다.</p>
-        </div>
-
-        <div class="card launcher-card">
-          <div class="launcher-grid">
-            <div class="launcher-options">
-              <div class="form-group">
-                <label class="form-label">대국 유형</label>
-                <div class="segmented" data-option-group="mode">
-                  <button type="button" class="seg-btn active" data-value="ai">AI 대국</button>
-                  <button type="button" class="seg-btn" data-value="online">온라인 대국실</button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label">바둑판 크기</label>
-                <div class="segmented" data-option-group="size">
-                  <button type="button" class="seg-btn active" data-value="19">19×19 (정식)</button>
-                  <button type="button" class="seg-btn" data-value="9">9×9 (입문·속기)</button>
-                </div>
-              </div>
-
-              <div class="form-group" id="launcher-level-group">
-                <label class="form-label" for="launcher-level">AI 난이도</label>
-                <select id="launcher-level" class="form-select">
-                  <option value="beginner">입문 (Beginner)</option>
-                  <option value="elementary">초급 (Elementary)</option>
-                  <option value="intermediate">중급 (Intermediate)</option>
-                  <option value="high" selected>고급 (High)</option>
-                  <option value="pro">최강 · 프로급 (Pro)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label">내 돌 색상</label>
-                <div class="segmented" data-option-group="color">
-                  <button type="button" class="seg-btn active" data-value="black">흑번 (선공)</button>
-                  <button type="button" class="seg-btn" data-value="white">백번 (후공)</button>
-                  <button type="button" class="seg-btn" data-value="random">돌가리기 (랜덤)</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="launcher-summary">
-              <div class="server-box">
-                <div class="server-box-head">
-                  <div style="display:flex; align-items:center; gap:0.4rem;">
-                    <span class="server-label">연동된 K-Go 서버 주소</span>
-                    <button type="button" id="launcher-refresh-url-btn" class="btn btn-ghost btn-xs" title="서버 주소 새로고침" aria-label="서버 주소 새로고침">↻</button>
-                  </div>
-                  <span class="status-pill standby" id="launcher-server-badge">확인 중</span>
-                </div>
-                <div class="server-url-display" id="launcher-server-url">http://127.0.0.1:5059/</div>
-                <p class="server-hint">관리자 모드에서 <code>cloudflared</code> 터널 주소로 변경 시 즉시 자동 반영됩니다.</p>
-              </div>
-
-              <div class="query-preview-box">
-                <span class="server-label">접속 요청 URL 미리보기</span>
-                <code class="query-url" id="launcher-target-url">http://127.0.0.1:5059/?mode=ai&amp;size=19&amp;level=high&amp;color=black</code>
-              </div>
-
-              <div class="launcher-actions">
-                <button type="button" id="launch-match-btn" class="btn btn-primary btn-lg btn-block">
-                  ▶ K-Go 대국 접속하기
-                </button>
-                <button type="button" id="launch-practice-btn" class="btn btn-outline btn-block">
-                  내장 인터랙티브 연습 대국 열기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="footer">
@@ -429,7 +200,7 @@
       <div class="footer-links">
         <a href="#hero">맨 위로</a>
         <a href="#development">개발 과정</a>
-        <a href="#launcher">대국 입장</a>
+        <a href="#hero" class="js-quick-play-btn">대국 입장</a>
       </div>
     </div>
   </footer>
@@ -623,9 +394,9 @@
   <!-- 알림 토스트 -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="js/config.js?v=20261211i"></script>
-  <script src="js/audio.js?v=20261211i"></script>
-  <script src="js/goban.js?v=20261211i"></script>
-  <script src="js/app.js?v=20261211i"></script>
+  <script src="js/config.js?v=20261211j"></script>
+  <script src="js/audio.js?v=20261211j"></script>
+  <script src="js/goban.js?v=20261211j"></script>
+  <script src="js/app.js?v=20261211j"></script>
 </body>
 </html>

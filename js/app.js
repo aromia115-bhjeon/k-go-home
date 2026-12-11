@@ -228,12 +228,15 @@
 
   function renderFeatureTab(key) {
     const data = TAB_CONTENT[key];
-    if (!data) return;
-    document.getElementById('preview-badge').textContent = data.badge;
-    document.getElementById('preview-sub').textContent = data.sub;
-    document.getElementById('preview-desc').textContent = data.desc;
-
+    const badgeEl = document.getElementById('preview-badge');
+    const subEl = document.getElementById('preview-sub');
+    const descEl = document.getElementById('preview-desc');
     const stage = document.getElementById('preview-stage');
+    if (!data || !badgeEl || !subEl || !descEl || !stage) return;
+
+    badgeEl.textContent = data.badge;
+    subEl.textContent = data.sub;
+    descEl.textContent = data.desc;
     stage.innerHTML = data.rows
       .map(
         (r) => `
@@ -385,8 +388,7 @@
   function launchKGoMatch() {
     const base = getServerUrl();
     if (!base || (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) || lastServerPingOk === false) {
-      showToast('현재 K-Go 서버가 대기 중입니다. 아래 런처에서 서버 상태를 확인해 주세요.');
-      document.getElementById('launcher')?.scrollIntoView({ behavior: 'smooth' });
+      showToast('현재 K-Go 서버가 대기 중입니다. 관리자 모드에서 서버 상태를 확인해 주세요.');
       return;
     }
     const url = buildTargetPlayUrl();
