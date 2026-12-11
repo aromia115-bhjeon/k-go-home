@@ -1,7 +1,7 @@
 /**
- * K-Go Supabase 전역 설정 (shines-log 프로젝트 공용 Anon Key)
+ * K-Go Supabase 전역 설정 (shines-log: oultqtikbtftvldqnqop)
  */
 window.KGO_CONFIG = {
-  SUPABASE_URL: 'https://piqcogsopvceucssjicu.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_lJrfZZQ_5XcOiyMAKPvshw_AZusKVuM',
+  SUPABASE_URL: 'https://oultqtikbtftvldqnqop.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_Low-VeuiwEbvnAZcvmMbOQ_fCi7_y8s',
 };
