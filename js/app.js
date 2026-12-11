@@ -376,11 +376,8 @@
     showToast('K-Go 대국실 연결 창을 열었습니다.');
   });
 
-  // 페이지 로드 시 Supabase kgo_settings에서 최신 전역 서버 URL 동기화
+  // 페이지 로드 시 Supabase kgo_settings에서 최신 전역 서버 URL 동기화 (기존 localStorage 및 만료된 ?server= 파라미터보다 최우선 덮어쓰기)
   async function syncRemoteServerUrl(manual = false) {
-    const params = new URLSearchParams(window.location.search);
-    if (!manual && params.get('server')) return; // 명시적 ?server= 파라미터 우선
-
     const cloudStatusEl = document.getElementById('admin-cloud-status');
     const sb = getSupabaseConfig();
 
@@ -402,6 +399,14 @@
         if (row && row.server_url && /^https?:\/\//i.test(row.server_url)) {
           const normalized = normalizeServerUrl(row.server_url);
           localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+
+          // 만료된 ?server= 파라미터가 주소창에 남아 있으면 정리
+          const urlObj = new URL(window.location.href);
+          if (urlObj.searchParams.has('server')) {
+            urlObj.searchParams.delete('server');
+            window.history.replaceState({}, '', urlObj.toString());
+          }
+
           syncLauncherUI();
           refreshLauncherServerStatus();
           const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
@@ -476,7 +481,11 @@
 
   syncLauncherUI();
   refreshLauncherServerStatus();
-  syncRemoteServerUrl();
+  syncRemoteServerUrl(false);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => syncRemoteServerUrl(false), { once: true });
+  }
 
   // =========================================================================
   // 6. 관리자 모드 인증 & 실시간 대국 모니터링 콘솔
