@@ -532,7 +532,7 @@
   async function checkServerPing(url) {
     const start = performance.now();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
+    const timer = setTimeout(() => controller.abort(), 6000);
     try {
       const target = `${normalizeServerUrl(url)}api/status`;
       const res = await fetch(target, {
@@ -1080,7 +1080,11 @@
     showToast('관리자 비밀번호가 변경되었습니다.');
   });
 
-  // 활성 대국방 조회 (실제 백엔드 /api/rooms 호출)
+  // 활성 대국방 조회 (실제 백엔드 /api/rooms 호출 + ETag/304 & 중복 요청 방지)
+  let isRoomsFetchInFlight = false;
+  let lastRoomsEtag = null;
+  let lastRoomsTargetUrl = '';
+
   async function fetchAndRenderRooms() {
     const sourceBadge = document.getElementById('admin-data-source');
     const demoToggleBtn = document.getElementById('admin-demo-toggle-btn');
@@ -1104,15 +1108,55 @@
       return;
     }
 
+    if (isRoomsFetchInFlight) return;
+
+    const inputRaw = document.getElementById('admin-server-url-input')?.value?.trim();
+    const isAdminOpen = adminConsoleModal && !adminConsoleModal.hasAttribute('hidden');
+    const targetBaseUrl = (isAdminOpen && inputRaw && /^https?:\/\//i.test(inputRaw))
+      ? normalizeServerUrl(inputRaw)
+      : getServerUrl();
+
+    if (!targetBaseUrl) {
+      isLiveServerConnected = false;
+      activeRooms = [];
+      sourceBadge.className = 'status-pill standby';
+      sourceBadge.textContent = '서버 미등록';
+      renderRoomsTable();
+      resetMonitoringViewer();
+      return;
+    }
+
+    if (lastRoomsTargetUrl !== targetBaseUrl) {
+      lastRoomsEtag = null;
+      lastRoomsTargetUrl = targetBaseUrl;
+    }
+
+    isRoomsFetchInFlight = true;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
+    const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(`${getServerUrl()}api/rooms`, {
+      const reqHeaders = { 'ngrok-skip-browser-warning': 'true' };
+      if (lastRoomsEtag) {
+        reqHeaders['If-None-Match'] = lastRoomsEtag;
+      }
+      const res = await fetch(`${targetBaseUrl}api/rooms`, {
         signal: controller.signal,
-        headers: { 'ngrok-skip-browser-warning': 'true' },
+        headers: reqHeaders,
       });
       clearTimeout(timer);
+      if (res.status === 304) {
+        isLiveServerConnected = true;
+        sourceBadge.className = 'status-pill online';
+        sourceBadge.textContent = '[실시간 서버 연동중]';
+        if (demoToggleBtn) {
+          demoToggleBtn.hidden = activeRooms.length > 0;
+          demoToggleBtn.textContent = '시뮬레이션(Demo) 데이터 전환';
+        }
+        return;
+      }
       if (!res.ok) throw new Error('non-ok');
+      const etag = res.headers.get('ETag');
+      if (etag) lastRoomsEtag = etag;
       const data = await res.json();
       isLiveServerConnected = true;
       activeRooms = Array.isArray(data.rooms) ? data.rooms : [];
@@ -1131,6 +1175,7 @@
       }
     } catch {
       clearTimeout(timer);
+      lastRoomsEtag = null;
       isLiveServerConnected = false;
       activeRooms = [];
       sourceBadge.className = 'status-pill standby';
@@ -1141,6 +1186,8 @@
       }
       document.getElementById('admin-capacity-text').textContent = '0 / 10명';
       document.getElementById('admin-capacity-fill').style.width = '0%';
+    } finally {
+      isRoomsFetchInFlight = false;
     }
 
     renderRoomsTable();
@@ -1268,7 +1315,7 @@
   function startRealtimePolling() {
     if (pollingTimer) clearInterval(pollingTimer);
     pollingTimer = setInterval(() => {
-      if (streamPaused || adminConsoleModal.hasAttribute('hidden')) return;
+      if (streamPaused || document.hidden || adminConsoleModal.hasAttribute('hidden')) return;
       if (useDemoFallback) {
         const room = activeRooms.find((r) => r.room_id === selectedRoomId);
         if (!room) return;
@@ -1294,7 +1341,7 @@
       } else {
         fetchAndRenderRooms();
       }
-    }, 3000);
+    }, 5000);
   }
 
   document.getElementById('admin-demo-toggle-btn')?.addEventListener('click', () => {
