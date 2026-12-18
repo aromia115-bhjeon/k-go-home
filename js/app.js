@@ -492,7 +492,13 @@
       params.set('level', launcherState.level);
     }
     if (currentKgoUser) {
-      if (currentKgoUser.player_name) params.set('player', currentKgoUser.player_name);
+      const loginId = currentKgoUser.player_name || (currentKgoUser.email ? currentKgoUser.email.split('@')[0] : '');
+      if (loginId) {
+        params.set('player', loginId);
+        params.set('player_id', loginId);
+        params.set('login_id', loginId);
+      }
+      if (currentKgoUser.rank_label) params.set('rank', currentKgoUser.rank_label);
       if (currentKgoUser.email) params.set('email', currentKgoUser.email);
       if (currentKgoUser.uid) params.set('uid', currentKgoUser.uid);
     }
@@ -657,6 +663,7 @@
 
           syncLauncherUI();
           refreshLauncherServerStatus();
+          fetchAndRenderRooms();
           const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
           if (cloudStatusEl) {
             cloudStatusEl.style.color = 'var(--success)';
@@ -689,6 +696,7 @@
     if ((isMobileDevice() || !isLocalHostEnv()) && (!getServerUrl() || isLoopbackUrl(getServerUrl()))) {
       showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
     }
+    fetchAndRenderRooms();
   }
 
   document.getElementById('launcher-refresh-url-btn')?.addEventListener('click', () => {
@@ -1084,21 +1092,38 @@
   let isRoomsFetchInFlight = false;
   let lastRoomsEtag = null;
   let lastRoomsTargetUrl = '';
+  let lobbyFilter = 'all';
+  let lastActiveUsers = 0;
+  let lastMaxUsers = 10;
+  let publicLobbyTimer = null;
+
+  function escapeHtml(raw) {
+    return String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   async function fetchAndRenderRooms() {
     const sourceBadge = document.getElementById('admin-data-source');
     const demoToggleBtn = document.getElementById('admin-demo-toggle-btn');
+    const capTextEl = document.getElementById('admin-capacity-text');
+    const capFillEl = document.getElementById('admin-capacity-fill');
 
     if (useDemoFallback) {
       activeRooms = mockRooms;
-      sourceBadge.className = 'status-pill standby';
-      sourceBadge.textContent = '시뮬레이션(Demo) 모드';
+      if (sourceBadge) {
+        sourceBadge.className = 'status-pill standby';
+        sourceBadge.textContent = '시뮬레이션(Demo) 모드';
+      }
       if (demoToggleBtn) {
         demoToggleBtn.hidden = false;
         demoToggleBtn.textContent = '실시간 서버로 복귀';
       }
-      document.getElementById('admin-capacity-text').textContent = '3 / 10명 (Demo)';
-      document.getElementById('admin-capacity-fill').style.width = '30%';
+      if (capTextEl) capTextEl.textContent = '3 / 10명 (Demo)';
+      if (capFillEl) capFillEl.style.width = '30%';
       renderRoomsTable();
       if (!selectedRoomId && activeRooms.length > 0) {
         selectRoomForMonitoring(activeRooms[0].room_id);
@@ -1119,9 +1144,13 @@
     if (!targetBaseUrl) {
       isLiveServerConnected = false;
       activeRooms = [];
-      sourceBadge.className = 'status-pill standby';
-      sourceBadge.textContent = '서버 미등록';
+      lastActiveUsers = 0;
+      if (sourceBadge) {
+        sourceBadge.className = 'status-pill standby';
+        sourceBadge.textContent = '서버 미등록';
+      }
       renderRoomsTable();
+      renderPublicLobbyTable();
       resetMonitoringViewer();
       return;
     }
@@ -1146,12 +1175,15 @@
       clearTimeout(timer);
       if (res.status === 304) {
         isLiveServerConnected = true;
-        sourceBadge.className = 'status-pill online';
-        sourceBadge.textContent = '[실시간 서버 연동중]';
+        if (sourceBadge) {
+          sourceBadge.className = 'status-pill online';
+          sourceBadge.textContent = '[실시간 서버 연동중]';
+        }
         if (demoToggleBtn) {
           demoToggleBtn.hidden = activeRooms.length > 0;
           demoToggleBtn.textContent = '시뮬레이션(Demo) 데이터 전환';
         }
+        renderPublicLobbyTable();
         return;
       }
       if (!res.ok) throw new Error('non-ok');
@@ -1163,11 +1195,15 @@
 
       const activeUsers = data.active_users ?? activeRooms.length;
       const maxUsers = data.max_users ?? 10;
-      document.getElementById('admin-capacity-text').textContent = `${activeUsers} / ${maxUsers}명`;
-      document.getElementById('admin-capacity-fill').style.width = `${Math.min(100, (activeUsers / maxUsers) * 100)}%`;
+      lastActiveUsers = activeUsers;
+      lastMaxUsers = maxUsers;
+      if (capTextEl) capTextEl.textContent = `${activeUsers} / ${maxUsers}명`;
+      if (capFillEl) capFillEl.style.width = `${Math.min(100, (activeUsers / maxUsers) * 100)}%`;
 
-      sourceBadge.className = 'status-pill online';
-      sourceBadge.textContent = '[실시간 서버 연동중]';
+      if (sourceBadge) {
+        sourceBadge.className = 'status-pill online';
+        sourceBadge.textContent = '[실시간 서버 연동중]';
+      }
 
       if (demoToggleBtn) {
         demoToggleBtn.hidden = activeRooms.length > 0;
@@ -1178,19 +1214,23 @@
       lastRoomsEtag = null;
       isLiveServerConnected = false;
       activeRooms = [];
-      sourceBadge.className = 'status-pill standby';
-      sourceBadge.textContent = '서버 미연결';
+      lastActiveUsers = 0;
+      if (sourceBadge) {
+        sourceBadge.className = 'status-pill standby';
+        sourceBadge.textContent = '서버 미연결';
+      }
       if (demoToggleBtn) {
         demoToggleBtn.hidden = false;
         demoToggleBtn.textContent = '시뮬레이션(Demo) 데이터 전환';
       }
-      document.getElementById('admin-capacity-text').textContent = '0 / 10명';
-      document.getElementById('admin-capacity-fill').style.width = '0%';
+      if (capTextEl) capTextEl.textContent = '0 / 10명';
+      if (capFillEl) capFillEl.style.width = '0%';
     } finally {
       isRoomsFetchInFlight = false;
     }
 
     renderRoomsTable();
+    renderPublicLobbyTable();
     if (activeRooms.length > 0) {
       const stillExists = activeRooms.some((r) => r.room_id === selectedRoomId);
       if (!selectedRoomId || !stillExists) {
@@ -1219,33 +1259,196 @@
     }
   }
 
+  function formatDateTimeDisplay(isoOrStr) {
+    if (!isoOrStr) return '';
+    const d = new Date(isoOrStr);
+    if (Number.isNaN(d.getTime())) return String(isoOrStr);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatRoomDateTimeHtml(room) {
+    const connDisp = room.connected_at_display || formatDateTimeDisplay(room.connected_at) || '-';
+    const lastDisp = room.last_active_at_display || formatDateTimeDisplay(room.last_active_at) || '';
+    const finDisp = room.finished_at_display || formatDateTimeDisplay(room.finished_at) || '';
+    const tooltipParts = [`시작: ${connDisp}`];
+    if (lastDisp) tooltipParts.push(`최근 활동: ${lastDisp}`);
+    if (finDisp) tooltipParts.push(`종료: ${finDisp}`);
+    let subLine = '';
+    if (finDisp && room.is_archived) {
+      subLine = `<span class="room-time-sub">종료 ${finDisp.slice(11)}</span>`;
+    } else if (lastDisp && lastDisp !== connDisp) {
+      subLine = `<span class="room-time-sub">최근 ${lastDisp.slice(11)}</span>`;
+    }
+    return `<td class="room-time-cell" title="${tooltipParts.join(' / ')}">${connDisp}${subLine}</td>`;
+  }
+
+  function buildRoomEnterUrl(roomId) {
+    const base = getServerUrl();
+    if (!base || useDemoFallback) return '';
+    const params = new URLSearchParams({ room: roomId });
+    if (currentKgoUser) {
+      const loginId = currentKgoUser.player_name || (currentKgoUser.email ? currentKgoUser.email.split('@')[0] : '');
+      if (loginId) {
+        params.set('player', loginId);
+        params.set('player_id', loginId);
+        params.set('login_id', loginId);
+      }
+      if (currentKgoUser.rank_label) params.set('rank', currentKgoUser.rank_label);
+      if (currentKgoUser.email) params.set('email', currentKgoUser.email);
+      if (currentKgoUser.uid) params.set('uid', currentKgoUser.uid);
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  function buildRoomSpectateUrl(roomId) {
+    const base = getServerUrl();
+    if (!base) return '';
+    return `${base}?room=${encodeURIComponent(roomId)}&mode=spectate`;
+  }
+
+  function formatShortTimeMM_DD(room) {
+    const full = room.last_active_at_display || room.connected_at_display || formatDateTimeDisplay(room.last_active_at || room.connected_at);
+    if (!full || full.length < 16) return full || '-';
+    return full.slice(5, 16);
+  }
+
+  function getGameStageLabel(room, isFinished) {
+    if (isFinished) return '종국';
+    const cnt = Number(room.move_count || 0);
+    if (cnt === 0) return '대기';
+    if (cnt <= 50) return '초반';
+    if (cnt <= 150) return '중반';
+    return '종반';
+  }
+
+  function cleanPlayerLabel(raw) {
+    return String(raw || '익명 대국자').replace(/\((흑|백)\)$/, '').trim() || '익명 대국자';
+  }
+
+  function renderLobbyPlayerHtml(colorClass, rawName, rawRank) {
+    const name = cleanPlayerLabel(rawName);
+    const rank = String(rawRank || '').trim();
+    const isAi = rank === 'AI' || name.includes('K-Go');
+    const rankHtml = rank
+      ? `<span class="lobby-rank-tag${isAi ? ' is-ai' : ''}">${escapeHtml(rank)}</span>`
+      : '';
+    return `<span class="lobby-player-cell"><span class="lobby-stone ${colorClass}" aria-hidden="true"></span><span class="lobby-player-name">${escapeHtml(name)}</span>${rankHtml}</span>`;
+  }
+
+  function renderPublicLobbyTable() {
+    const tbody = document.getElementById('lobby-rooms-tbody');
+    const summaryEl = document.getElementById('lobby-summary-text');
+    if (!tbody) return;
+
+    const list = useDemoFallback ? [] : activeRooms;
+    const isRoomFinished = (r) => Boolean(r.is_archived || String(r.status || '').startsWith('종료'));
+    const playingRooms = list.filter((r) => !isRoomFinished(r));
+    const finishedRooms = list.filter((r) => isRoomFinished(r));
+
+    if (summaryEl) {
+      const waitSuffix = (!isLiveServerConnected && !getServerUrl()) ? ' · 서버 연결 대기' : '';
+      summaryEl.textContent = `대국중 ${playingRooms.length}개 · 동시 접속 ${lastActiveUsers}/${lastMaxUsers}명${waitSuffix}`;
+    }
+
+    let filtered = list;
+    if (lobbyFilter === 'playing') filtered = playingRooms;
+    else if (lobbyFilter === 'finished') filtered = finishedRooms;
+
+    if (filtered.length === 0) {
+      const emptyMsg = lobbyFilter === 'finished'
+        ? '최근 24시간 이내 종료된 대국이 없습니다.'
+        : '현재 진행 중인 대국이 없습니다. <a href="#hero" class="lobby-empty-cta" id="lobby-empty-play-link">[대국 바로 접속]</a>으로 새 대국을 시작해 보세요.';
+      tbody.innerHTML = `<tr><td colspan="7" class="lobby-empty-cell">${emptyMsg}</td></tr>`;
+      const playLink = document.getElementById('lobby-empty-play-link');
+      if (playLink) {
+        playLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          launchKGoMatch();
+        });
+      }
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((room) => {
+        const isFinished = isRoomFinished(room);
+        const stText = String(room.status || (isFinished ? '종료' : '대국중'));
+        const pillCls = stText === '대국중' ? 'online' : (isFinished ? 'finished' : 'standby');
+        const enterUrl = buildRoomEnterUrl(room.room_id);
+        const spectateUrl = buildRoomSpectateUrl(room.room_id);
+        const roomCell = enterUrl
+          ? `<a href="${escapeHtml(enterUrl)}" target="_blank" rel="noopener" class="room-id-link" title="대국방 입장">${escapeHtml(room.room_id)}</a>`
+          : `<strong>${escapeHtml(room.room_id)}</strong>`;
+        const playerCount = Number.isFinite(Number(room.player_count)) ? Number(room.player_count) : (isFinished ? 0 : 1);
+        const boardSize = Number(room.board_size || 19);
+        const moveCount = Number(room.move_count || 0);
+        const stage = getGameStageLabel(room, isFinished);
+        const shortTime = formatShortTimeMM_DD(room);
+        const spectateBtn = spectateUrl
+          ? `<a href="${escapeHtml(spectateUrl)}" target="_blank" rel="noopener" class="btn-lobby-spectate" title="실시간 읽기 전용 관전">관전</a>`
+          : '';
+
+        return `
+      <tr class="${isFinished ? 'is-finished' : ''}">
+        <td>${roomCell}</td>
+        <td><span class="status-pill ${pillCls}">${escapeHtml(stText)}</span></td>
+        <td class="col-count">${playerCount}명</td>
+        <td>${renderLobbyPlayerHtml('black', room.black_player, room.black_rank)}</td>
+        <td>${renderLobbyPlayerHtml('white', room.white_player, room.white_rank)}</td>
+        <td class="lobby-info-cell">${boardSize}×${boardSize} · ${moveCount}수 · ${stage}</td>
+        <td>
+          <div class="lobby-time-action">
+            <span class="lobby-time">${escapeHtml(shortTime)}</span>
+            ${spectateBtn}
+          </div>
+        </td>
+      </tr>
+    `;
+      })
+      .join('');
+  }
+
   function renderRoomsTable() {
     const tbody = document.getElementById('admin-rooms-tbody');
     if (activeRooms.length === 0) {
       const msg = isLiveServerConnected
         ? '현재 K-Go 서버에서 진행 중인 대국이 없습니다 (0개 방). 위 [시뮬레이션(Demo) 데이터 전환] 버튼으로 체험 데이터를 확인할 수 있습니다.'
         : 'K-Go 서버에 연결할 수 없습니다. 서버 주소를 확인하거나 [시뮬레이션(Demo) 데이터 전환] 버튼을 이용해 주세요.';
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.25rem; color:var(--text-muted); white-space:normal;">${msg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.25rem; color:var(--text-muted); white-space:normal;">${msg}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = activeRooms
       .map(
-        (room) => `
-      <tr class="${room.room_id === selectedRoomId ? 'selected-row' : ''}">
-        <td><strong>${room.room_id}</strong></td>
+        (room) => {
+          const stText = String(room.status || '');
+          const isFinished = Boolean(room.is_archived || stText.startsWith('종료'));
+          const pillCls = stText === '대국중' ? 'online' : (isFinished ? 'finished' : 'standby');
+          const rowClasses = [];
+          if (room.room_id === selectedRoomId) rowClasses.push('selected-row');
+          if (isFinished) rowClasses.push('archived-row');
+          const enterUrl = buildRoomEnterUrl(room.room_id);
+          const roomIdCell = enterUrl
+            ? `<a href="${enterUrl}" target="_blank" rel="noopener" class="room-id-link" title="새 탭에서 대국방 입장">${room.room_id}</a>`
+            : `<strong>${room.room_id}</strong>`;
+          return `
+      <tr class="${rowClasses.join(' ')}">
+        <td>${roomIdCell}</td>
         <td>${room.mode}</td>
         <td>${room.black_player}(흑) vs ${room.white_player}(백)</td>
+        ${formatRoomDateTimeHtml(room)}
         <td>${room.board_size}×${room.board_size}</td>
         <td>${room.move_count}수</td>
-        <td><span class="status-pill ${room.status === '대국중' ? 'online' : 'standby'}">${room.status}</span></td>
+        <td><span class="status-pill ${pillCls}">${stText}</span></td>
         <td>
           <button type="button" class="btn btn-outline btn-xs monitor-select-btn" data-room-id="${room.room_id}">
             모니터링
           </button>
         </td>
       </tr>
-    `
+    `;
+        }
       )
       .join('');
 
@@ -1266,8 +1469,11 @@
     const room = activeRooms.find((r) => r.room_id === selectedRoomId);
     if (!room) return;
 
+    const connTimeLbl = room.connected_at_display || formatDateTimeDisplay(room.connected_at);
+    const timeSuffix = connTimeLbl ? ` · 접속 ${connTimeLbl}` : '';
+    const statusSuffix = room.status ? ` · ${room.status}` : '';
     document.getElementById('monitor-room-subtitle').textContent =
-      `${room.room_id} · ${room.black_player}(흑) vs ${room.white_player}(백) (${room.board_size}×${room.board_size}, ${room.move_count}수)`;
+      `${room.room_id} · ${room.black_player}(흑) vs ${room.white_player}(백) (${room.board_size}×${room.board_size}, ${room.move_count}수)${statusSuffix}${timeSuffix}`;
 
     const directBtn = document.getElementById('monitor-direct-open-btn');
     directBtn.disabled = false;
@@ -1357,4 +1563,29 @@
     streamPaused = !streamPaused;
     streamToggleBtn.textContent = streamPaused ? '재개' : '일시정지';
   });
+
+  // 메인 화면 실시간 대국실 필터 탭 & 새로고침 & 8초 자동 갱신
+  document.querySelectorAll('[data-lobby-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      lobbyFilter = btn.dataset.lobbyFilter || 'all';
+      document.querySelectorAll('[data-lobby-filter]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderPublicLobbyTable();
+    });
+  });
+
+  document.getElementById('lobby-refresh-btn')?.addEventListener('click', () => {
+    lastRoomsEtag = null;
+    fetchAndRenderRooms();
+  });
+
+  if (publicLobbyTimer) clearInterval(publicLobbyTimer);
+  publicLobbyTimer = setInterval(() => {
+    if (document.hidden || useDemoFallback) return;
+    if (adminConsoleModal && !adminConsoleModal.hasAttribute('hidden')) return;
+    fetchAndRenderRooms();
+  }, 8000);
 })();
