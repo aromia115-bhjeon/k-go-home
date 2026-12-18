@@ -103,26 +103,6 @@
     });
   }
 
-  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
-  const mobileNav = document.getElementById('mobile-nav');
-  mobileMenuBtn?.addEventListener('click', () => {
-    const isHidden = mobileNav.hasAttribute('hidden');
-    if (isHidden) {
-      mobileNav.removeAttribute('hidden');
-      mobileMenuBtn.setAttribute('aria-expanded', 'true');
-    } else {
-      mobileNav.setAttribute('hidden', '');
-      mobileMenuBtn.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  mobileNav?.querySelectorAll('a').forEach((link) => {
-    link.addEventListener('click', () => {
-      mobileNav.setAttribute('hidden', '');
-      mobileMenuBtn.setAttribute('aria-expanded', 'false');
-    });
-  });
-
   // 좌측 상단 브랜드 로고 클릭 시 최상단(0, 0)으로 부드럽게 스크롤 및 해시 정리
   document.getElementById('brand-home-link')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -133,64 +113,7 @@
   });
 
   // =========================================================================
-  // 3. 히어로 인터랙티브 미리보기 바둑판
-  // =========================================================================
-  const heroCanvas = document.getElementById('hero-goban');
-  const heroTurnStatus = document.getElementById('hero-turn-status');
-  let heroBoard = null;
-
-  function updateHeroTurnStatus(nextTurn, moveCount) {
-    if (!heroTurnStatus) return;
-    const isBlack = nextTurn === 1;
-    heroTurnStatus.innerHTML = `
-      <span class="stone-dot ${isBlack ? 'black' : 'white'}"></span>
-      <span>${isBlack ? '흑번' : '백번'} 차례 · ${moveCount > 0 ? `${moveCount}수 진행 중` : '판 위를 클릭해 착수해 보세요'}</span>
-    `;
-  }
-
-  if (heroCanvas && window.GobanBoard) {
-    heroBoard = new window.GobanBoard(heroCanvas, {
-      size: 9,
-      onMove: ({ nextTurn, moveCount }) => updateHeroTurnStatus(nextTurn, moveCount),
-      onPreview: ({ x, y, color }) => {
-        if (!heroTurnStatus) return;
-        const coord = formatCoord(x, y, heroBoard.size);
-        heroTurnStatus.innerHTML = `
-          <span class="stone-dot ${color === 1 ? 'black' : 'white'}"></span>
-          <span>예비 착수 (${coord}) · 한 번 더 터치하면 착수됩니다</span>
-        `;
-      },
-    });
-
-    // 초기 데모 포석 4수 배치
-    heroBoard.placeStone(2, 2, 1, true);
-    heroBoard.placeStone(6, 6, 2, true);
-    heroBoard.placeStone(6, 2, 1, true);
-    heroBoard.placeStone(2, 6, 2, true);
-    updateHeroTurnStatus(1, 4);
-
-    document.querySelectorAll('[data-hero-size]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-hero-size]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const newSize = Number(btn.dataset.heroSize);
-        heroBoard.reset(newSize);
-        updateHeroTurnStatus(1, 0);
-      });
-    });
-
-    document.getElementById('hero-undo-btn')?.addEventListener('click', () => {
-      heroBoard.undo();
-    });
-
-    document.getElementById('hero-reset-btn')?.addEventListener('click', () => {
-      heroBoard.reset(heroBoard.size);
-      updateHeroTurnStatus(1, 0);
-    });
-  }
-
-  // =========================================================================
-  // 4. 주요 기능 안내 탭 UI
+  // 3. 주요 기능 안내 탭 UI
   // =========================================================================
   const TAB_CONTENT = {
     ai: {

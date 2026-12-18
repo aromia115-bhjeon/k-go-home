@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=20261218d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261218e" />
 </head>
 <body>
   <!-- ① Sticky GNB -->
@@ -35,10 +35,6 @@
           <small>AI 바둑 플랫폼</small>
         </span>
       </a>
-
-      <nav class="gnb-nav" aria-label="주요 메뉴">
-        <a href="#development">개발 과정</a>
-      </nav>
 
       <div class="gnb-actions">
         <button type="button" id="theme-toggle" class="icon-btn" title="테마 전환 (라이트/다크)" aria-label="테마 전환">
@@ -83,90 +79,22 @@
         <button type="button" id="admin-open-btn" class="btn btn-outline btn-sm">
           <span aria-hidden="true">🔒</span> <span class="admin-btn-label">관리자 모드</span>
         </button>
-        <button type="button" id="gnb-quick-play-btn" class="btn btn-primary btn-sm desktop-only-cta js-quick-play-btn">대국 바로 접속</button>
-        <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="모바일 메뉴 열기" aria-expanded="false">☰</button>
       </div>
-    </div>
-
-    <!-- Mobile Nav Drawer -->
-    <div class="mobile-nav" id="mobile-nav" hidden>
-      <a href="#development">개발 과정</a>
-      <a href="#hero" class="js-quick-play-btn">대국 바로 접속</a>
     </div>
   </header>
 
   <main>
-    <!-- ② Hero Section -->
-    <section id="hero" class="hero section">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div class="hero-badge">
-            <span class="dot"></span>
-            정책망·가치망·형세 예측이 통합된 자체 AI 엔진
-          </div>
-          <h1 class="hero-title">
-            전통의 수담(手談),<br />
-            차세대 AI 바둑 플랫폼 <span class="accent-text">K-Go</span>
-          </h1>
-          <p class="hero-subtitle">
-            빠름과 효율이 일상이 된 AI 시대일수록, 서두르지 않고 판 전체를 바라보며 한 수의 의미를 음미하는 느린 사유가 더욱 값집니다.
-            고요한 사색의 여백과 차세대 AI 통찰이 만나는 공간, K-Go에서 여유로운 몰입을 경험해 보세요.
-          </p>
-          <div class="hero-cta">
-            <button type="button" id="hero-quick-play-btn" class="btn btn-primary btn-lg js-quick-play-btn">▶ K-Go 대국실 바로 접속</button>
-          </div>
-          <div style="margin-bottom: 1.5rem;">
-            <span id="hero-server-status-badge" class="status-pill standby" style="display:inline-flex; align-items:center; gap:0.4rem; padding:0.35rem 0.85rem; font-size:0.84rem;">
-              ● K-Go 서버 상태 확인 중...
-            </span>
-          </div>
-          <div class="hero-stats">
-            <div class="stat-item">
-              <strong>GlobalPoolSEBlock <span class="stat-ko">(전역 풀링 세력 인식 블록)</span></strong>
-              <span>돌 배치 정보를 전역 풀링으로 가중치를 재조정함으로써, 국지적 접전과 반상 전체의 세력 균형을 동시에 포착</span>
-            </div>
-            <div class="stat-item">
-              <strong>PUCT MCTS <span class="stat-ko">(확률 기반 몬테카를로 트리 탐색)</span></strong>
-              <span>신경망의 사전 확률(Policy)과 가치 평가(Value)를 결합해 깊고 빠르게 수읽기하는 탐색 알고리즘</span>
-            </div>
-            <div class="stat-item">
-              <strong>Self-Play Reinforcement Learning <span class="stat-ko">(자가 대국 강화학습)</span></strong>
-              <span>엔진 스스로 수만 판의 대국을 두고 학습하며 정석과 행마의 기력을 단계적으로 고도화하는 학습 파이프라인</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-board-card card">
-          <div class="board-card-header">
-            <div>
-              <span class="board-label">INTERACTIVE PREVIEW</span>
-              <h2>비자나무 바둑판 체험</h2>
-            </div>
-            <div class="board-size-switch" role="group" aria-label="미리보기 바둑판 크기 선택">
-              <button type="button" class="size-btn active" data-hero-size="9">9×9</button>
-              <button type="button" class="size-btn" data-hero-size="19">19×19</button>
-            </div>
-          </div>
-
-          <div class="canvas-wrap">
-            <canvas id="hero-goban" width="460" height="460" aria-label="인터랙티브 미리보기 바둑판"></canvas>
-          </div>
-
-          <div class="board-card-footer">
-            <div class="turn-status" id="hero-turn-status">
-              <span class="stone-dot black"></span>
-              <span>흑번 차례 · 판 위를 클릭해 착수해 보세요</span>
-            </div>
-            <div class="board-controls">
-              <button type="button" id="hero-undo-btn" class="btn btn-ghost btn-xs">무르기</button>
-              <button type="button" id="hero-reset-btn" class="btn btn-ghost btn-xs">초기화</button>
-            </div>
-          </div>
-        </div>
+    <!-- ② 상단 상태 배지 + 대국실 바로 접속 바 -->
+    <section id="status-entry-bar" class="status-entry-bar" aria-label="서버 상태 및 대국실 입장">
+      <div class="container status-entry-inner">
+        <span id="hero-server-status-badge" class="status-pill standby status-entry-badge">
+          ● K-Go 서버 상태 확인 중...
+        </span>
+        <button type="button" id="hero-quick-play-btn" class="btn btn-primary status-entry-btn js-quick-play-btn">대국실 바로 접속</button>
       </div>
     </section>
 
-    <!-- ②-1 실시간 대국실 (오로바둑 스타일 컴팩트 대기실 테이블) -->
+    <!-- ③ 실시간 대국실 (오로바둑 스타일 컴팩트 대기실 테이블) -->
     <section id="live-lobby" class="section lobby-section" aria-labelledby="live-lobby-heading">
       <div class="container">
         <div class="card lobby-card">
@@ -214,55 +142,37 @@
       </div>
     </section>
 
-    <!-- ③ Section 1: K-Go 개발 과정 -->
-    <section id="development" class="section section-alt">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-kicker">DEVELOPMENT ARCHITECTURE</span>
-          <h2 class="section-title">K-Go 개발 과정</h2>
-          <p class="section-desc">웹 경량화 설계부터 자체 딥러닝 신경망과 실시간 터널링까지, 4단계 아키텍처로 완성되었습니다.</p>
+    <!-- ④ 플랫폼 & 자체 AI 엔진 소개 섹션 -->
+    <section id="hero" class="hero section section-alt">
+      <div class="container hero-single">
+        <div class="hero-intro-head">
+          <div class="hero-badge">
+            <span class="dot"></span>
+            정책망·가치망·형세 예측이 통합된 자체 AI 엔진
+          </div>
+          <h1 class="hero-title">
+            전통의 수담(手談),<br />
+            차세대 AI 바둑 플랫폼 <span class="accent-text">K-Go</span>
+          </h1>
+          <p class="hero-subtitle">
+            빠름과 효율이 일상이 된 AI 시대일수록, 서두르지 않고 판 전체를 바라보며 한 수의 의미를 음미하는 느린 사유가 더욱 값집니다.
+            고요한 사색의 여백과 차세대 AI 통찰이 만나는 공간, K-Go에서 여유로운 몰입을 경험해 보세요.
+          </p>
         </div>
 
-        <div class="timeline-grid">
-          <article class="card phase-card">
-            <span class="phase-badge">Phase 01</span>
-            <h3>기획 및 웹 경량화</h3>
-            <p>무거운 클라이언트 설치 없이 PC·모바일 브라우저에서 URL만으로 즉시 실행되는 경량 웹 바둑 환경을 설계했습니다.</p>
-            <ul class="phase-meta">
-              <li>HTML5 Canvas 고해상도 렌더링</li>
-              <li>반응형 터치·마우스 입력 통합</li>
-            </ul>
-          </article>
-
-          <article class="card phase-card">
-            <span class="phase-badge">Phase 02</span>
-            <h3>딥러닝 신경망 모델 (<code>DualHeadResNet</code>)</h3>
-            <p>착수 확률을 예측하는 정책망(Policy)과 국면 유불리를 판단하는 가치망(Value)을 결합한 자체 추론 아키텍처를 구축했습니다.</p>
-            <ul class="phase-meta">
-              <li>Residual Block 기반 특징 추출</li>
-              <li>Policy / Value 이중 헤드 추론</li>
-            </ul>
-          </article>
-
-          <article class="card phase-card">
-            <span class="phase-badge">Phase 03</span>
-            <h3>수읽기 탐색 최적화 (<code>PUCT MCTS</code>)</h3>
-            <p>몬테카를로 트리 탐색(MCTS) 배치 처리와 탐색 효율 개선을 통해 제한 시간 내 수읽기 깊이와 형세 판단 정밀도를 높였습니다.</p>
-            <ul class="phase-meta">
-              <li>PUCT 알고리즘 기반 유망 수 탐색</li>
-              <li>기력별 탐색량·온도 파라미터 제어</li>
-            </ul>
-          </article>
-
-          <article class="card phase-card">
-            <span class="phase-badge">Phase 04</span>
-            <h3>UX 고도화 및 하이브리드 터널링</h3>
-            <p>모바일 오착 방지 2단계 착수, 반투명 사활·집 계산 시각화, 그리고 <code>cloudflared</code> 기반 무중단 서비스 환경을 완성했습니다.</p>
-            <ul class="phase-meta">
-              <li>Web Audio 비자나무 착수음 합성</li>
-              <li>로컬 서버 ↔ 외부 터널 자동 연동</li>
-            </ul>
-          </article>
+        <div class="hero-stats">
+          <div class="stat-item">
+            <strong>GlobalPoolSEBlock <span class="stat-ko">(전역 풀링 세력 인식 블록)</span></strong>
+            <span>돌 배치 정보를 전역 풀링으로 가중치를 재조정함으로써, 국지적 접전과 반상 전체의 세력 균형을 동시에 포착</span>
+          </div>
+          <div class="stat-item">
+            <strong>PUCT MCTS <span class="stat-ko">(확률 기반 몬테카를로 트리 탐색)</span></strong>
+            <span>신경망의 사전 확률(Policy)과 가치 평가(Value)를 결합해 깊고 빠르게 수읽기하는 탐색 알고리즘</span>
+          </div>
+          <div class="stat-item">
+            <strong>Self-Play Reinforcement Learning <span class="stat-ko">(자가 대국 강화학습)</span></strong>
+            <span>엔진 스스로 수만 판의 대국을 두고 학습하며 정석과 행마의 기력을 단계적으로 고도화하는 학습 파이프라인</span>
+          </div>
         </div>
       </div>
     </section>
@@ -276,9 +186,8 @@
         <p>전통의 수담과 차세대 인공지능 탐색 기술의 만남 · 정적 웹 호스팅 및 하이브리드 터널링 지원</p>
       </div>
       <div class="footer-links">
-        <a href="#hero">맨 위로</a>
-        <a href="#development">개발 과정</a>
-        <a href="#hero" class="js-quick-play-btn">대국 입장</a>
+        <a href="#">맨 위로</a>
+        <a href="#status-entry-bar" class="js-quick-play-btn">대국 입장</a>
       </div>
     </div>
   </footer>
@@ -477,6 +386,6 @@
   <script src="js/config.js?v=20261213a"></script>
   <script src="js/audio.js?v=20261213a"></script>
   <script src="js/goban.js?v=20261213a"></script>
-  <script src="js/app.js?v=20261218d"></script>
+  <script src="js/app.js?v=20261218e"></script>
 </body>
 </html>
