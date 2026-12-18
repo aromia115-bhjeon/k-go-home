@@ -1015,7 +1015,7 @@
   let isRoomsFetchInFlight = false;
   let lastRoomsEtag = null;
   let lastRoomsTargetUrl = '';
-  let lobbyFilter = 'all';
+  let lobbyFilter = 'playing';
   let lastActiveUsers = 0;
   let lastMaxUsers = 10;
   let publicLobbyTimer = null;
@@ -1281,7 +1281,7 @@
     if (filtered.length === 0) {
       const emptyMsg = lobbyFilter === 'finished'
         ? '최근 24시간 이내 종료된 대국이 없습니다.'
-        : '현재 진행 중인 대국이 없습니다. <a href="#hero" class="lobby-empty-cta" id="lobby-empty-play-link">[대국 바로 접속]</a>으로 새 대국을 시작해 보세요.';
+        : '현재 진행 중인 대국이 없습니다. <a href="#status-entry-bar" class="lobby-empty-cta" id="lobby-empty-play-link">[대국실 바로 접속]</a>으로 새 대국을 시작해 보세요.';
       tbody.innerHTML = `<tr><td colspan="7" class="lobby-empty-cell">${emptyMsg}</td></tr>`;
       const playLink = document.getElementById('lobby-empty-play-link');
       if (playLink) {
@@ -1490,7 +1490,7 @@
   // 메인 화면 실시간 대국실 필터 탭 & 새로고침 & 8초 자동 갱신
   document.querySelectorAll('[data-lobby-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      lobbyFilter = btn.dataset.lobbyFilter || 'all';
+      lobbyFilter = btn.dataset.lobbyFilter || 'playing';
       document.querySelectorAll('[data-lobby-filter]').forEach((b) => {
         const active = b === btn;
         b.classList.toggle('active', active);
