@@ -388,11 +388,80 @@
     showToast('로그아웃되었습니다.');
   });
 
+  // K-Go 문제장 OAuth Return Bridge (?kgo_auth_return=...)
+  const KGO_AUTH_RETURN_KEY = 'kgo_auth_return_url';
+  function isAllowedAuthReturnUrl(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const host = u.hostname.toLowerCase();
+      if (host === '127.0.0.1' || host === 'localhost') return true;
+      if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      if (u.protocol === 'https:' && host.endsWith('.trycloudflare.com')) return true;
+      const reg = getServerUrl();
+      if (reg) {
+        try {
+          if (new URL(reg).origin === u.origin) return true;
+        } catch {}
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function tryCompleteAuthReturn(session) {
+    if (!session || !session.access_token) return false;
+    let target = '';
+    try {
+      target = sessionStorage.getItem(KGO_AUTH_RETURN_KEY) || '';
+    } catch {}
+    if (!target || !isAllowedAuthReturnUrl(target)) return false;
+    try {
+      sessionStorage.removeItem(KGO_AUTH_RETURN_KEY);
+    } catch {}
+    const cleanTarget = target.split('#')[0];
+    window.location.replace(`${cleanTarget}#kgo_token=${encodeURIComponent(session.access_token)}`);
+    return true;
+  }
+
+  const _initParams = new URLSearchParams(window.location.search);
+  const _authReturnParam = _initParams.get('kgo_auth_return');
+  let _shouldAutoLaunchOAuth = false;
+  if (_authReturnParam && isAllowedAuthReturnUrl(_authReturnParam)) {
+    try {
+      sessionStorage.setItem(KGO_AUTH_RETURN_KEY, _authReturnParam);
+    } catch {}
+    _shouldAutoLaunchOAuth = true;
+    // Strip query param cleanly so refresh doesn't loop
+    try {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete('kgo_auth_return');
+      window.history.replaceState(null, '', cleaned.pathname + cleaned.search + cleaned.hash);
+    } catch {}
+  }
+
   if (supabaseClient) {
-    supabaseClient.auth.getSession().then(({ data }) => {
-      loadOrSyncKgoProfile(data?.session?.user || null);
+    supabaseClient.auth.getSession().then(async ({ data }) => {
+      const session = data?.session || null;
+      if (tryCompleteAuthReturn(session)) return;
+      loadOrSyncKgoProfile(session?.user || null);
+      if (_shouldAutoLaunchOAuth && !session) {
+        showToast('개인 문제장 사용을 위해 Google 로그인으로 이동합니다...');
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: window.location.origin + window.location.pathname,
+          },
+        });
+        if (error) {
+          showToast(`로그인 버튼을 눌러 계속해 주세요: ${error.message}`);
+        }
+      }
     });
     supabaseClient.auth.onAuthStateChange((_event, session) => {
+      if (tryCompleteAuthReturn(session)) return;
       loadOrSyncKgoProfile(session?.user || null);
     });
   }
