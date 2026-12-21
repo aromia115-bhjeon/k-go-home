@@ -388,68 +388,125 @@
     showToast('로그아웃되었습니다.');
   });
 
-  // K-Go 문제장 OAuth Return Bridge (?kgo_auth_return=...&kgo_reauth=1)
-  const KGO_AUTH_RETURN_KEY = 'kgo_auth_return_url';
-  const KGO_AUTH_RETURN_LS_KEY = 'kgo_auth_return_url_ls';
+  // K-Go 문제장 OAuth Return Bridge (정확한 운영 HTTPS /situation + 브라우저 연결 일회용 코드)
+  const KGO_AUTH_RETURN_CTX_KEY = 'kgo_auth_return_ctx';
+  const KGO_AUTH_RETURN_CTX_LS_KEY = 'kgo_auth_return_ctx_ls';
+  const KGO_AUTH_RETURN_LEGACY_KEYS = ['kgo_auth_return_url', 'kgo_auth_return_url_ls'];
   const KGO_AUTH_RETURN_TTL_MS = 10 * 60 * 1000;
+  const KGO_FLOW_ID_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
-  function saveAuthReturnUrl(url) {
-    try {
-      sessionStorage.setItem(KGO_AUTH_RETURN_KEY, url);
-    } catch {}
-    try {
-      localStorage.setItem(KGO_AUTH_RETURN_LS_KEY, JSON.stringify({ url, ts: Date.now() }));
-    } catch {}
-  }
+  let authoritativeRemoteServerUrl = '';
+  let authoritativeServerUrlPromise = null;
 
-  function clearAuthReturnUrl() {
+  function setAuthoritativeRemoteServerUrl(raw) {
     try {
-      sessionStorage.removeItem(KGO_AUTH_RETURN_KEY);
-    } catch {}
-    try {
-      localStorage.removeItem(KGO_AUTH_RETURN_LS_KEY);
-    } catch {}
-  }
-
-  function readAuthReturnUrl() {
-    try {
-      const sVal = sessionStorage.getItem(KGO_AUTH_RETURN_KEY) || '';
-      if (sVal) return sVal;
-    } catch {}
-    try {
-      const raw = localStorage.getItem(KGO_AUTH_RETURN_LS_KEY) || '';
-      if (!raw) return '';
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.url === 'string' && typeof parsed.ts === 'number') {
-        if (Date.now() - parsed.ts <= KGO_AUTH_RETURN_TTL_MS) {
-          return parsed.url;
-        }
+      const u = new URL((raw || '').trim());
+      if (u.protocol === 'https:' && !u.username && !u.password && u.hostname) {
+        authoritativeRemoteServerUrl = u.origin;
+        return authoritativeRemoteServerUrl;
       }
-      localStorage.removeItem(KGO_AUTH_RETURN_LS_KEY);
-    } catch {
-      try {
-        localStorage.removeItem(KGO_AUTH_RETURN_LS_KEY);
-      } catch {}
-    }
+    } catch {}
     return '';
   }
 
-  function isAllowedAuthReturnUrl(raw) {
-    if (!raw || typeof raw !== 'string') return false;
-    try {
-      const u = new URL(raw);
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-      const host = u.hostname.toLowerCase();
-      if (host === '127.0.0.1' || host === 'localhost') return true;
-      if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
-      if (u.protocol === 'https:' && host.endsWith('.trycloudflare.com')) return true;
-      const reg = getServerUrl();
-      if (reg) {
-        try {
-          if (new URL(reg).origin === u.origin) return true;
-        } catch {}
+  function resolveAuthoritativeServerUrl() {
+    if (authoritativeRemoteServerUrl) {
+      return Promise.resolve(authoritativeRemoteServerUrl);
+    }
+    if (authoritativeServerUrlPromise) {
+      return authoritativeServerUrlPromise;
+    }
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.anonKey) {
+      return Promise.resolve('');
+    }
+    authoritativeServerUrlPromise = fetch(
+      `${sb.url}rest/v1/kgo_settings?id=eq.default&select=server_url`,
+      {
+        headers: {
+          apikey: sb.anonKey,
+          Authorization: `Bearer ${sb.anonKey}`,
+        },
+        cache: 'no-store',
       }
+    )
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows) => {
+        const row = Array.isArray(rows) ? rows[0] : null;
+        return row && row.server_url ? setAuthoritativeRemoteServerUrl(row.server_url) : '';
+      })
+      .catch(() => '')
+      .finally(() => {
+        authoritativeServerUrlPromise = null;
+      });
+    return authoritativeServerUrlPromise;
+  }
+
+  function clearAuthReturnContext() {
+    try {
+      sessionStorage.removeItem(KGO_AUTH_RETURN_CTX_KEY);
+      for (const k of KGO_AUTH_RETURN_LEGACY_KEYS) sessionStorage.removeItem(k);
+    } catch {}
+    try {
+      localStorage.removeItem(KGO_AUTH_RETURN_CTX_LS_KEY);
+      for (const k of KGO_AUTH_RETURN_LEGACY_KEYS) localStorage.removeItem(k);
+    } catch {}
+  }
+
+  function saveAuthReturnContext(ctx) {
+    const payload = JSON.stringify({ url: ctx.url, flowId: ctx.flowId, ts: Date.now() });
+    try {
+      sessionStorage.setItem(KGO_AUTH_RETURN_CTX_KEY, payload);
+    } catch {}
+    try {
+      localStorage.setItem(KGO_AUTH_RETURN_CTX_LS_KEY, payload);
+    } catch {}
+  }
+
+  function readAuthReturnContext() {
+    const parseValid = (raw) => {
+      if (!raw) return null;
+      try {
+        const obj = JSON.parse(raw);
+        if (
+          obj &&
+          typeof obj.url === 'string' &&
+          typeof obj.flowId === 'string' &&
+          KGO_FLOW_ID_RE.test(obj.flowId) &&
+          typeof obj.ts === 'number' &&
+          Date.now() - obj.ts <= KGO_AUTH_RETURN_TTL_MS
+        ) {
+          return { url: obj.url, flowId: obj.flowId };
+        }
+      } catch {}
+      return null;
+    };
+    try {
+      const sCtx = parseValid(sessionStorage.getItem(KGO_AUTH_RETURN_CTX_KEY));
+      if (sCtx) return sCtx;
+    } catch {}
+    try {
+      const lCtx = parseValid(localStorage.getItem(KGO_AUTH_RETURN_CTX_LS_KEY));
+      if (lCtx) return lCtx;
+    } catch {}
+    clearAuthReturnContext();
+    return null;
+  }
+
+  function isAllowedAuthReturnUrl(raw, authoritativeUrl) {
+    if (!raw || typeof raw !== 'string' || !authoritativeUrl || typeof authoritativeUrl !== 'string') {
       return false;
+    }
+    try {
+      const allowed = new URL(authoritativeUrl.trim());
+      if (allowed.protocol !== 'https:' || allowed.username || allowed.password || !allowed.hostname) {
+        return false;
+      }
+      const u = new URL(raw.trim());
+      if (u.protocol !== 'https:' || u.username || u.password) return false;
+      if (u.origin !== allowed.origin) return false;
+      if (u.pathname !== '/situation') return false;
+      return true;
     } catch {
       return false;
     }
@@ -457,37 +514,83 @@
 
   const _initParams = new URLSearchParams(window.location.search);
   const _authReturnParam = _initParams.get('kgo_auth_return');
+  const _flowIdParam = (_initParams.get('kgo_flow') || '').trim();
   const _reauthParam = _initParams.get('kgo_reauth') === '1';
-  let _shouldAutoLaunchOAuth = false;
-  if (_authReturnParam && isAllowedAuthReturnUrl(_authReturnParam)) {
-    saveAuthReturnUrl(_authReturnParam);
-    _shouldAutoLaunchOAuth = true;
-    // Strip query params cleanly so refresh doesn't loop
+  if (_authReturnParam || _flowIdParam || _reauthParam) {
+    // Strip bridge parameters immediately from address bar
     try {
       const cleaned = new URL(window.location.href);
       cleaned.searchParams.delete('kgo_auth_return');
+      cleaned.searchParams.delete('kgo_flow');
       cleaned.searchParams.delete('kgo_reauth');
       window.history.replaceState(null, '', cleaned.pathname + cleaned.search + cleaned.hash);
     } catch {}
   }
-  let _reauthInProgress = _shouldAutoLaunchOAuth && _reauthParam;
 
-  function tryCompleteAuthReturn(session) {
-    if (_reauthInProgress) return false;
+  let _shouldAutoLaunchOAuth = false;
+  let _reauthInProgress = Boolean(_authReturnParam && _flowIdParam && _reauthParam);
+  let _authCodeExchangeInFlight = false;
+
+  const _authBridgeReadyPromise = (async () => {
+    const authUrl = await resolveAuthoritativeServerUrl();
+    if (_authReturnParam) {
+      if (isAllowedAuthReturnUrl(_authReturnParam, authUrl) && KGO_FLOW_ID_RE.test(_flowIdParam)) {
+        const canonical = new URL(_authReturnParam.trim());
+        saveAuthReturnContext({ url: `${canonical.origin}/situation`, flowId: _flowIdParam });
+        _shouldAutoLaunchOAuth = true;
+      } else {
+        clearAuthReturnContext();
+        _reauthInProgress = false;
+        _shouldAutoLaunchOAuth = false;
+        showToast('허용되지 않은 복귀 주소이거나 유효하지 않은 로그인 요청입니다.');
+      }
+    }
+    return authUrl;
+  })();
+
+  async function tryCompleteAuthReturn(session) {
+    const authUrl = await _authBridgeReadyPromise;
+    if (_reauthInProgress || _authCodeExchangeInFlight) return false;
     if (!session || !session.access_token) return false;
-    const target = readAuthReturnUrl();
-    if (!target || !isAllowedAuthReturnUrl(target)) {
-      if (target) clearAuthReturnUrl();
+    const ctx = readAuthReturnContext();
+    if (!ctx) return false;
+    if (!isAllowedAuthReturnUrl(ctx.url, authUrl)) {
+      clearAuthReturnContext();
       return false;
     }
-    clearAuthReturnUrl();
-    const cleanTarget = target.split('#')[0];
-    window.location.replace(`${cleanTarget}#kgo_token=${encodeURIComponent(session.access_token)}`);
-    return true;
+
+    _authCodeExchangeInFlight = true;
+    try {
+      const targetOrigin = new URL(ctx.url).origin;
+      const res = await fetch(`${targetOrigin}/api/auth/code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ access_token: session.access_token, flow_id: ctx.flowId }),
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({ ok: false }));
+      if (!res.ok || !data.ok || !data.code) {
+        clearAuthReturnContext();
+        _authCodeExchangeInFlight = false;
+        showToast(data.error || '일회용 로그인 코드 발급에 실패했습니다. 대국실에서 다시 로그인해 주세요.');
+        return false;
+      }
+      clearAuthReturnContext();
+      const dest = new URL(`${targetOrigin}/situation`);
+      dest.searchParams.set('kgo_code', data.code);
+      window.location.replace(dest.toString());
+      return true;
+    } catch {
+      clearAuthReturnContext();
+      _authCodeExchangeInFlight = false;
+      showToast('로그인 코드 발급 연결에 실패했습니다. 대국실에서 다시 로그인해 주세요.');
+      return false;
+    }
   }
 
   if (supabaseClient) {
     supabaseClient.auth.getSession().then(async ({ data }) => {
+      await _authBridgeReadyPromise;
       const session = data?.session || null;
       if (_reauthInProgress) {
         showToast('다른 Google 계정 선택 화면으로 이동합니다...');
@@ -514,7 +617,7 @@
           activeSession = refreshed?.data?.session || activeSession;
         } catch {}
       }
-      if (tryCompleteAuthReturn(activeSession)) return;
+      if (await tryCompleteAuthReturn(activeSession)) return;
       loadOrSyncKgoProfile(activeSession?.user || null);
       if (_shouldAutoLaunchOAuth && !activeSession) {
         showToast('개인 문제장 사용을 위해 Google 로그인으로 이동합니다...');
@@ -529,8 +632,9 @@
         }
       }
     });
-    supabaseClient.auth.onAuthStateChange((_event, session) => {
-      if (tryCompleteAuthReturn(session)) return;
+    supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+      await _authBridgeReadyPromise;
+      if (await tryCompleteAuthReturn(session)) return;
       loadOrSyncKgoProfile(session?.user || null);
     });
   }
@@ -713,6 +817,7 @@
         const row = Array.isArray(rows) ? rows[0] : null;
         if (row && row.server_url && /^https?:\/\//i.test(row.server_url)) {
           const normalized = normalizeServerUrl(row.server_url);
+          setAuthoritativeRemoteServerUrl(normalized);
           localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
 
           // 만료된 ?server= 파라미터가 주소창에 남아 있으면 정리
