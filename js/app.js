@@ -26,6 +26,35 @@
     return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(url || '');
   }
 
+  function isNgrokUrl(url) {
+    return /ngrok/i.test(url || '');
+  }
+
+  function buildServerHeaders(url, extra = {}) {
+    const headers = { ...extra };
+    if (isNgrokUrl(url)) {
+      headers['ngrok-skip-browser-warning'] = 'true';
+    }
+    return headers;
+  }
+
+  function isUsableServerUrl(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return false;
+    if (isLoopbackUrl(url) && (isMobileDevice() || !isLocalHostEnv())) return false;
+    return true;
+  }
+
+  function navigateToGameRoom(url, forceSameTab = false) {
+    if (forceSameTab || isMobileDevice()) {
+      window.location.href = url;
+      return;
+    }
+    const win = window.open(url, '_blank', 'noopener');
+    if (!win) {
+      window.location.href = url;
+    }
+  }
+
   // =========================================================================
   // 1. 유틸리티 & 토스트
   // =========================================================================
@@ -705,11 +734,17 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const target = `${normalizeServerUrl(url)}api/status`;
-      const res = await fetch(target, {
+      const normalized = normalizeServerUrl(url);
+      const target = `${normalized}api/status`;
+      const headers = buildServerHeaders(normalized);
+      const fetchOpts = {
         signal: controller.signal,
-        headers: { 'ngrok-skip-browser-warning': 'true' },
-      });
+        cache: 'no-store',
+      };
+      if (Object.keys(headers).length > 0) {
+        fetchOpts.headers = headers;
+      }
+      const res = await fetch(target, fetchOpts);
       clearTimeout(timer);
       const latency = Math.round(performance.now() - start);
       if (!res.ok) return { ok: false, latency, data: null };
@@ -723,34 +758,48 @@
 
   const heroServerStatusBadge = document.getElementById('hero-server-status-badge');
   let lastServerPingOk = null;
+  let serverPingSeq = 0;
+  let isLaunchingMatch = false;
 
-  async function refreshLauncherServerStatus() {
-    const url = getServerUrl();
-    if (!url) {
-      lastServerPingOk = false;
-      if (launcherServerBadge) {
-        launcherServerBadge.className = 'status-pill standby';
-        launcherServerBadge.textContent = 'URL 미등록';
+  function applyOnlineServerBadges(active, maxU, latency = null) {
+    if (launcherServerBadge) {
+      launcherServerBadge.className = 'status-pill online';
+      launcherServerBadge.textContent = latency != null
+        ? `Online (${latency}ms · ${active}/${maxU}명)`
+        : `Online (${active}/${maxU}명)`;
+    }
+    if (heroServerStatusBadge) {
+      heroServerStatusBadge.className = 'status-pill online';
+      heroServerStatusBadge.textContent = `● K-Go 서버 온라인 · 즉시 입장 가능 (${active}/${maxU}명)`;
+    }
+  }
+
+  async function refreshLauncherServerStatus(overrideUrl = '') {
+    const seq = ++serverPingSeq;
+    const url = overrideUrl ? normalizeServerUrl(overrideUrl) : getServerUrl();
+    if (!url || (isLoopbackUrl(url) && (isMobileDevice() || !isLocalHostEnv()))) {
+      if (seq === serverPingSeq) {
+        lastServerPingOk = false;
+        if (launcherServerBadge) {
+          launcherServerBadge.className = 'status-pill standby';
+          launcherServerBadge.textContent = 'URL 미등록';
+        }
+        if (heroServerStatusBadge) {
+          heroServerStatusBadge.className = 'status-pill standby';
+          heroServerStatusBadge.textContent = '● K-Go 서버 대기 중 · 주소 미등록';
+        }
       }
-      if (heroServerStatusBadge) {
-        heroServerStatusBadge.className = 'status-pill standby';
-        heroServerStatusBadge.textContent = '● K-Go 서버 대기 중 · 주소 미등록';
-      }
-      return;
+      return { ok: false, latency: null, data: null, url };
     }
     const { ok, latency, data } = await checkServerPing(url);
+    if (seq !== serverPingSeq) {
+      return { ok: lastServerPingOk === true, stale: true, latency, data, url };
+    }
     lastServerPingOk = ok;
     if (ok) {
       const active = data?.active_users ?? 0;
       const maxU = data?.max_users ?? 10;
-      if (launcherServerBadge) {
-        launcherServerBadge.className = 'status-pill online';
-        launcherServerBadge.textContent = `Online (${latency}ms · ${active}/${maxU}명)`;
-      }
-      if (heroServerStatusBadge) {
-        heroServerStatusBadge.className = 'status-pill online';
-        heroServerStatusBadge.textContent = `● K-Go 서버 온라인 · 즉시 입장 가능 (${active}/${maxU}명)`;
-      }
+      applyOnlineServerBadges(active, maxU, latency);
     } else {
       if (launcherServerBadge) {
         launcherServerBadge.className = 'status-pill standby';
@@ -761,17 +810,40 @@
         heroServerStatusBadge.textContent = '● K-Go 서버 대기 중 · 하단 런처에서 확인';
       }
     }
+    return { ok, latency, data, url };
   }
 
-  function launchKGoMatch() {
-    const base = getServerUrl();
-    if (!base || (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) || lastServerPingOk === false) {
-      showToast('현재 K-Go 서버가 대기 중입니다. 관리자 모드에서 서버 상태를 확인해 주세요.');
+  async function launchKGoMatch() {
+    if (isLaunchingMatch) return;
+    let base = getServerUrl();
+
+    // Fast path: known usable URL and online status -> navigate synchronously in click gesture
+    if (isUsableServerUrl(base) && lastServerPingOk === true) {
+      const url = buildTargetPlayUrl();
+      navigateToGameRoom(url);
+      showToast('K-Go 대국실로 즉시 입장합니다.');
       return;
     }
-    const url = buildTargetPlayUrl();
-    window.open(url, '_blank', 'noopener');
-    showToast('K-Go 대국실로 즉시 입장합니다.');
+
+    // Recovery path: re-sync authoritative Supabase URL and re-ping before declaring server standby
+    isLaunchingMatch = true;
+    showToast('서버 상태를 확인한 뒤 대국실로 이동합니다...');
+    try {
+      await syncRemoteServerUrl(false);
+      base = getServerUrl();
+      if (isUsableServerUrl(base) && lastServerPingOk !== true) {
+        await refreshLauncherServerStatus(base);
+      }
+      if (!isUsableServerUrl(base) || lastServerPingOk !== true) {
+        showToast('현재 K-Go 서버가 대기 중입니다. 관리자 모드에서 서버 상태를 확인해 주세요.');
+        return;
+      }
+      const url = buildTargetPlayUrl();
+      navigateToGameRoom(url, true);
+      showToast('K-Go 대국실로 즉시 입장합니다.');
+    } finally {
+      isLaunchingMatch = false;
+    }
   }
 
   document.querySelectorAll('.js-quick-play-btn').forEach((btn) => {
@@ -781,18 +853,8 @@
     });
   });
 
-  document.getElementById('launch-match-btn')?.addEventListener('click', () => {
-    const base = getServerUrl();
-    if (!base) {
-      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
-      return;
-    }
-    if (isLoopbackUrl(base) && (isMobileDevice() || !isLocalHostEnv())) {
-      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
-    }
-    const url = buildTargetPlayUrl();
-    window.open(url, '_blank', 'noopener');
-    showToast('K-Go 대국실 연결 창을 열었습니다.');
+  document.getElementById('launch-match-btn')?.addEventListener('click', async () => {
+    await launchKGoMatch();
   });
 
   // 페이지 로드 시 Supabase kgo_settings에서 최신 전역 서버 URL 동기화 (기존 localStorage 및 만료된 ?server= 파라미터보다 최우선 덮어쓰기)
@@ -828,7 +890,7 @@
           }
 
           syncLauncherUI();
-          refreshLauncherServerStatus();
+          const pingPromise = refreshLauncherServerStatus(normalized);
           fetchAndRenderRooms();
           const updatedStr = row.updated_at ? new Date(row.updated_at).toLocaleString('ko-KR') : '';
           if (cloudStatusEl) {
@@ -839,7 +901,8 @@
           if (manual) {
             showToast(`최신 서버 주소를 불러왔습니다: ${normalized}`);
           }
-          return;
+          await pingPromise;
+          return normalized;
         }
         if (cloudStatusEl) {
           cloudStatusEl.style.color = 'var(--text-muted)';
@@ -859,10 +922,14 @@
       }
     }
 
-    if ((isMobileDevice() || !isLocalHostEnv()) && (!getServerUrl() || isLoopbackUrl(getServerUrl()))) {
-      showToast('현재 K-Go 서버가 대기 중이거나 외부 터널 주소가 등록되지 않았습니다.');
+    const fallbackUrl = getServerUrl();
+    if (isUsableServerUrl(fallbackUrl)) {
+      await refreshLauncherServerStatus(fallbackUrl);
+    } else if (isMobileDevice() || !isLocalHostEnv()) {
+      await refreshLauncherServerStatus('');
     }
     fetchAndRenderRooms();
+    return fallbackUrl;
   }
 
   document.getElementById('launcher-refresh-url-btn')?.addEventListener('click', () => {
@@ -902,12 +969,25 @@
   });
 
   syncLauncherUI();
-  refreshLauncherServerStatus();
   syncRemoteServerUrl(false);
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => syncRemoteServerUrl(false), { once: true });
-  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !useDemoFallback) {
+      refreshLauncherServerStatus();
+      fetchAndRenderRooms();
+    }
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && !useDemoFallback) {
+      refreshLauncherServerStatus();
+      fetchAndRenderRooms();
+    }
+  });
+  window.addEventListener('online', () => {
+    if (!useDemoFallback) {
+      syncRemoteServerUrl(false);
+    }
+  });
 
   // =========================================================================
   // 6. 관리자 모드 인증 & 실시간 대국 모니터링 콘솔
@@ -1330,17 +1410,22 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const reqHeaders = { 'ngrok-skip-browser-warning': 'true' };
-      if (lastRoomsEtag) {
-        reqHeaders['If-None-Match'] = lastRoomsEtag;
+      const reqHeaders = buildServerHeaders(
+        targetBaseUrl,
+        lastRoomsEtag ? { 'If-None-Match': lastRoomsEtag } : {},
+      );
+      const fetchOpts = { signal: controller.signal, cache: 'no-store' };
+      if (Object.keys(reqHeaders).length > 0) {
+        fetchOpts.headers = reqHeaders;
       }
-      const res = await fetch(`${targetBaseUrl}api/rooms`, {
-        signal: controller.signal,
-        headers: reqHeaders,
-      });
+      const res = await fetch(`${targetBaseUrl}api/rooms`, fetchOpts);
       clearTimeout(timer);
       if (res.status === 304) {
         isLiveServerConnected = true;
+        if (targetBaseUrl === getServerUrl()) {
+          lastServerPingOk = true;
+          applyOnlineServerBadges(lastActiveUsers, lastMaxUsers);
+        }
         if (sourceBadge) {
           sourceBadge.className = 'status-pill online';
           sourceBadge.textContent = '[실시간 서버 연동중]';
@@ -1363,6 +1448,10 @@
       const maxUsers = data.max_users ?? 10;
       lastActiveUsers = activeUsers;
       lastMaxUsers = maxUsers;
+      if (targetBaseUrl === getServerUrl()) {
+        lastServerPingOk = true;
+        applyOnlineServerBadges(activeUsers, maxUsers);
+      }
       if (capTextEl) capTextEl.textContent = `${activeUsers} / ${maxUsers}명`;
       if (capFillEl) capFillEl.style.width = `${Math.min(100, (activeUsers / maxUsers) * 100)}%`;
 
