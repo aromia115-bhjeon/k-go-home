@@ -4,7 +4,74 @@
     THEME: 'kgo_theme',
     SERVER_URL: 'kgo_server_url',
     ADMIN_PW: 'kgo_admin_pw',
+    PROFILE_RANK_CACHE: 'kgo_profile_rank_cache',
   };
+
+  // 공통 12단계 기력 체계 (Baduk baduk/ai_difficulty.py DIFFICULTIES와 단일 기준)
+  const KGO_RANK_LEVELS = [
+    { level: 1, title: '입문', target_rank: '20~18급', label: '1단계 · 입문 (20~18급)', badge: '1단계 입문' },
+    { level: 2, title: '초급 Ⅰ', target_rank: '14~11급', label: '2단계 · 초급 Ⅰ (14~11급)', badge: '2단계 초급 Ⅰ' },
+    { level: 3, title: '초급 Ⅱ', target_rank: '10~7급', label: '3단계 · 초급 Ⅱ (10~7급)', badge: '3단계 초급 Ⅱ' },
+    { level: 4, title: '중급 Ⅰ', target_rank: '6~4급', label: '4단계 · 중급 Ⅰ (6~4급)', badge: '4단계 중급 Ⅰ' },
+    { level: 5, title: '중급 Ⅱ', target_rank: '3~1급', label: '5단계 · 중급 Ⅱ (3~1급)', badge: '5단계 중급 Ⅱ' },
+    { level: 6, title: '상급 Ⅰ', target_rank: '초단', label: '6단계 · 상급 Ⅰ (초단)', badge: '6단계 초단' },
+    { level: 7, title: '상급 Ⅱ', target_rank: '2단', label: '7단계 · 상급 Ⅱ (2단)', badge: '7단계 2단' },
+    { level: 8, title: '상급 Ⅲ', target_rank: '3단', label: '8단계 · 상급 Ⅲ (3단)', badge: '8단계 3단' },
+    { level: 9, title: '최상급 Ⅰ', target_rank: '4단', label: '9단계 · 최상급 Ⅰ (4단)', badge: '9단계 4단' },
+    { level: 10, title: '최상급 Ⅱ', target_rank: '5단', label: '10단계 · 최상급 Ⅱ (5단)', badge: '10단계 5단' },
+    { level: 11, title: '명인급 Ⅰ', target_rank: '온라인 6~7단', label: '11단계 · 명인급 Ⅰ (온라인 6~7단)', badge: '11단계 6~7단' },
+    { level: 12, title: '명인급 Ⅱ', target_rank: '온라인 8~9단', label: '12단계 · 명인급 Ⅱ (온라인 8~9단)', badge: '12단계 8~9단' },
+  ];
+
+  function resolveRankLevel(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 12) return raw;
+    const s = String(raw).trim();
+    if (!s || s === '미입력' || s.toUpperCase() === 'AI') return null;
+    if (/^\d+$/.test(s)) {
+      const n = parseInt(s, 10);
+      return (n >= 1 && n <= 12) ? n : null;
+    }
+    const mStage = s.match(/(\d{1,2})\s*단계/);
+    if (mStage) {
+      const n = parseInt(mStage[1], 10);
+      if (n >= 1 && n <= 12) return n;
+    }
+    const mDan = s.match(/(\d{1,2})\s*단/);
+    if (mDan) {
+      const d = parseInt(mDan[1], 10);
+      if (d >= 8) return 12;
+      if (d >= 6) return 11;
+      if (d === 5) return 10;
+      if (d === 4) return 9;
+      if (d === 3) return 8;
+      if (d === 2) return 7;
+      if (d === 1) return 6;
+    }
+    if (s.includes('초단')) return 6;
+    const mKyu = s.match(/(\d{1,2})\s*급/);
+    if (mKyu) {
+      const k = parseInt(mKyu[1], 10);
+      if (k >= 15) return 1;
+      if (k >= 11) return 2;
+      if (k >= 7) return 3;
+      if (k >= 4) return 4;
+      if (k >= 1) return 5;
+    }
+    const low = s.toLowerCase();
+    if (s.includes('입문') || low === 'beginner') return 1;
+    if (s.includes('초급') || low === 'elementary') return 2;
+    if (s.includes('중급') || low === 'intermediate') return 4;
+    if (s.includes('최상급')) return 9;
+    if (s.includes('명인') || s.includes('프로') || low === 'pro') return 12;
+    if (s.includes('고급') || s.includes('상급') || s.includes('유단자') || low === 'high') return 6;
+    return null;
+  }
+
+  function getRankPreset(levelOrRaw) {
+    const lv = resolveRankLevel(levelOrRaw) || 1;
+    return KGO_RANK_LEVELS[lv - 1] || KGO_RANK_LEVELS[0];
+  }
 
   function getSupabaseConfig() {
     const cfg = window.KGO_CONFIG || {};
@@ -239,7 +306,7 @@
   // =========================================================================
   // 4-1. Gmail(Google OAuth) 소셜 로그인 & kgo_profiles 동기화
   // =========================================================================
-  let currentKgoUser = null; // { uid, email, player_name, avatar_url, rank_label }
+  let currentKgoUser = null; // { uid, email, player_name, avatar_url, rank_level, rank_label }
   const sbCfg = getSupabaseConfig();
   const supabaseClient =
     window.supabase && sbCfg.url && sbCfg.anonKey
@@ -277,7 +344,10 @@
     if (authPlayerLabel) authPlayerLabel.textContent = `${currentKgoUser.player_name}님`;
     if (authEmailText) authEmailText.textContent = currentKgoUser.email || '';
     if (authNameInput) authNameInput.value = currentKgoUser.player_name || '';
-    if (authRankSelect) authRankSelect.value = currentKgoUser.rank_label || '입문';
+    if (authRankSelect) {
+      const preset = getRankPreset(currentKgoUser.rank_level || currentKgoUser.rank_label);
+      authRankSelect.value = String(preset.level);
+    }
     if (authAvatar) {
       if (currentKgoUser.avatar_url) {
         authAvatar.src = currentKgoUser.avatar_url;
@@ -296,13 +366,27 @@
     }
     const fallbackName = deriveDefaultPlayerName(user);
     const fallbackAvatar = user.user_metadata?.avatar_url || '';
+    const fallbackPreset = getRankPreset(1);
     let profile = {
       uid: user.id,
       email: user.email || '',
       player_name: fallbackName,
       avatar_url: fallbackAvatar,
-      rank_label: '입문',
+      rank_level: fallbackPreset.level,
+      rank_label: fallbackPreset.label,
     };
+
+    try {
+      const cachedRankRaw = localStorage.getItem(STORAGE_KEYS.PROFILE_RANK_CACHE);
+      if (cachedRankRaw) {
+        const cachedRank = JSON.parse(cachedRankRaw);
+        if (cachedRank && cachedRank.uid === user.id) {
+          const cp = getRankPreset(cachedRank.rank_level || cachedRank.rank_label);
+          profile.rank_level = cp.level;
+          profile.rank_label = cp.label;
+        }
+      }
+    } catch {}
 
     if (supabaseClient) {
       try {
@@ -313,20 +397,29 @@
           .maybeSingle();
 
         if (!error && data) {
+          const preset = getRankPreset(data.rank_label || profile.rank_level || 1);
           profile = {
             uid: user.id,
             email: data.email || user.email || '',
             player_name: data.player_name || fallbackName,
             avatar_url: data.avatar_url || fallbackAvatar,
-            rank_label: data.rank_label || '입문',
+            rank_level: preset.level,
+            rank_label: preset.label,
           };
+          try {
+            localStorage.setItem(STORAGE_KEYS.PROFILE_RANK_CACHE, JSON.stringify({
+              uid: user.id,
+              rank_level: preset.level,
+              rank_label: preset.label,
+            }));
+          } catch {}
         } else if (!error && !data) {
           await supabaseClient.from('kgo_profiles').upsert({
             id: user.id,
             email: user.email || '',
             player_name: fallbackName,
             avatar_url: fallbackAvatar,
-            rank_label: '입문',
+            rank_label: profile.rank_label,
           });
         }
       } catch {
@@ -378,7 +471,8 @@
   document.getElementById('auth-save-profile-btn')?.addEventListener('click', async () => {
     if (!currentKgoUser) return;
     const newName = (authNameInput?.value || '').trim();
-    const newRank = authRankSelect?.value || '입문';
+    const selectedLevel = resolveRankLevel(authRankSelect?.value) || 1;
+    const preset = getRankPreset(selectedLevel);
     if (!newName) {
       showToast('대국명을 입력해 주세요.');
       return;
@@ -391,7 +485,7 @@
           email: currentKgoUser.email,
           player_name: newName,
           avatar_url: currentKgoUser.avatar_url,
-          rank_label: newRank,
+          rank_label: preset.label,
           updated_at: new Date().toISOString(),
         });
       if (error) {
@@ -400,11 +494,19 @@
       }
     }
     currentKgoUser.player_name = newName;
-    currentKgoUser.rank_label = newRank;
+    currentKgoUser.rank_level = preset.level;
+    currentKgoUser.rank_label = preset.label;
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROFILE_RANK_CACHE, JSON.stringify({
+        uid: currentKgoUser.uid,
+        rank_level: preset.level,
+        rank_label: preset.label,
+      }));
+    } catch {}
     renderAuthUI();
     syncLauncherUI();
     authDropdown?.setAttribute('hidden', '');
-    showToast(`대국명이 '${newName}'(으)로 저장되었습니다.`);
+    showToast(`대국명 '${newName}' · ${preset.label}(으)로 저장되었습니다.`);
   });
 
   document.getElementById('auth-logout-btn')?.addEventListener('click', async () => {
@@ -687,12 +789,18 @@
     }
     if (currentKgoUser) {
       const loginId = currentKgoUser.player_name || (currentKgoUser.email ? currentKgoUser.email.split('@')[0] : '');
+      const preset = getRankPreset(currentKgoUser.rank_level || currentKgoUser.rank_label);
       if (loginId) {
         params.set('player', loginId);
         params.set('player_id', loginId);
         params.set('login_id', loginId);
       }
-      if (currentKgoUser.rank_label) params.set('rank', currentKgoUser.rank_label);
+      params.set('rank_level', String(preset.level));
+      params.set('rank', preset.label);
+      params.set('ai_level', String(preset.level));
+      if (launcherState.mode === 'ai') {
+        params.set('level', String(preset.level));
+      }
       if (currentKgoUser.email) params.set('email', currentKgoUser.email);
       if (currentKgoUser.uid) params.set('uid', currentKgoUser.uid);
     }
@@ -1544,12 +1652,15 @@
     const params = new URLSearchParams({ room: roomId });
     if (currentKgoUser) {
       const loginId = currentKgoUser.player_name || (currentKgoUser.email ? currentKgoUser.email.split('@')[0] : '');
+      const preset = getRankPreset(currentKgoUser.rank_level || currentKgoUser.rank_label);
       if (loginId) {
         params.set('player', loginId);
         params.set('player_id', loginId);
         params.set('login_id', loginId);
       }
-      if (currentKgoUser.rank_label) params.set('rank', currentKgoUser.rank_label);
+      params.set('rank_level', String(preset.level));
+      params.set('rank', preset.label);
+      params.set('ai_level', String(preset.level));
       if (currentKgoUser.email) params.set('email', currentKgoUser.email);
       if (currentKgoUser.uid) params.set('uid', currentKgoUser.uid);
     }
@@ -1585,8 +1696,13 @@
     const name = cleanPlayerLabel(rawName);
     const rank = String(rawRank || '').trim();
     const isAi = rank === 'AI' || name.includes('K-Go');
-    const rankHtml = rank
-      ? `<span class="lobby-rank-tag${isAi ? ' is-ai' : ''}">${escapeHtml(rank)}</span>`
+    let rankDisplay = rank;
+    if (!isAi && rank) {
+      const lv = resolveRankLevel(rank);
+      if (lv) rankDisplay = getRankPreset(lv).badge;
+    }
+    const rankHtml = rankDisplay
+      ? `<span class="lobby-rank-tag${isAi ? ' is-ai' : ''}" title="${escapeHtml(rank)}">${escapeHtml(rankDisplay)}</span>`
       : '';
     return `<span class="lobby-player-cell"><span class="lobby-stone ${colorClass}" aria-hidden="true"></span><span class="lobby-player-name">${escapeHtml(name)}</span>${rankHtml}</span>`;
   }
